@@ -1,0 +1,514 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ilia.martali.skola@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role in ['admin', 'teacher'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll([
+          'titleKa', 'author', 'ageGroup', 'category',
+          'totalCopies', 'availableCopies', 'status', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu', 'author', 'ageGroup', 'category',
+          'descriptionKa', 'descriptionEs', 'descriptionEu', 'imageUrl',
+          'totalCopies', 'availableCopies', 'status', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        data.author is string && data.author.size() >= 1 && data.author.size() <= 120 &&
+        data.ageGroup is string && data.ageGroup.size() >= 1 && data.ageGroup.size() <= 40 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isOptionalString(data, 'descriptionKa', 2500) &&
+        isOptionalString(data, 'descriptionEs', 2500) &&
+        isOptionalString(data, 'descriptionEu', 2500) &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        data.totalCopies is int && data.totalCopies >= 0 && data.totalCopies <= 500 &&
+        data.availableCopies is int && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies &&
+        data.status in ['available', 'reserved', 'borrowed'] &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookReservation(data) {
+      return data.keys().hasAll([
+          'bookId', 'bookTitle', 'parentName', 'studentName',
+          'contactPhone', 'contactEmail', 'pickupDate', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookId', 'bookTitle', 'parentName', 'studentName',
+          'contactPhone', 'contactEmail', 'pickupDate', 'notes', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookId) &&
+        data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120 &&
+        data.contactPhone is string && data.contactPhone.size() >= 5 && data.contactPhone.size() <= 40 &&
+        data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 120 &&
+        data.pickupDate is string && data.pickupDate.size() >= 4 && data.pickupDate.size() <= 30 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.status in ['pending', 'approved', 'borrowed', 'returned', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentRegistration(data) {
+      return data.keys().hasAll([
+          'studentName', 'age', 'georgianLevel', 'parentName',
+          'phone', 'email', 'consent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentName', 'age', 'georgianLevel', 'parentName',
+          'phone', 'email', 'notes', 'consent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120 &&
+        data.age is int && data.age >= 3 && data.age <= 18 &&
+        data.georgianLevel in ['beginner', 'intermediate', 'fluent'] &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        isOptionalString(data, 'notes', 600) &&
+        data.consent is bool && data.consent == true &&
+        data.status in ['new', 'reviewed', 'enrolled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolEvent(data) {
+      return data.keys().hasAll([
+          'titleKa', 'descriptionKa', 'eventType', 'dateLabel',
+          'location', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'eventType', 'dateLabel', 'location', 'imageUrl', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 4000 &&
+        isOptionalString(data, 'descriptionEs', 4000) &&
+        isOptionalString(data, 'descriptionEu', 4000) &&
+        data.eventType in ['upcoming', 'completed'] &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'titleKa', 'excerptKa', 'contentKa', 'author',
+          'publishedDate', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'excerptKa', 'excerptEs', 'excerptEu',
+          'contentKa', 'contentEs', 'contentEu',
+          'author', 'publishedDate', 'imageUrl', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 180 &&
+        isOptionalString(data, 'titleEs', 180) &&
+        isOptionalString(data, 'titleEu', 180) &&
+        data.excerptKa is string && data.excerptKa.size() >= 1 && data.excerptKa.size() <= 1000 &&
+        isOptionalString(data, 'excerptEs', 1000) &&
+        isOptionalString(data, 'excerptEu', 1000) &&
+        data.contentKa is string && data.contentKa.size() >= 1 && data.contentKa.size() <= 15000 &&
+        isOptionalString(data, 'contentEs', 15000) &&
+        isOptionalString(data, 'contentEu', 15000) &&
+        data.author is string && data.author.size() >= 1 && data.author.size() <= 100 &&
+        data.publishedDate is string && data.publishedDate.size() >= 1 && data.publishedDate.size() <= 40 &&
+        isOptionalString(data, 'imageUrl', 500) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElectronicMaterial(data) {
+      return data.keys().hasAll([
+          'titleKa', 'descriptionKa', 'subject', 'format',
+          'ageGroup', 'resourceUrl', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'subject', 'format', 'ageGroup', 'resourceUrl', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 2000 &&
+        isOptionalString(data, 'descriptionEs', 2000) &&
+        isOptionalString(data, 'descriptionEu', 2000) &&
+        data.subject in ['language', 'history', 'geography', 'culture'] &&
+        data.format in ['PDF', 'Video', 'Audio', 'Worksheet'] &&
+        data.ageGroup is string && data.ageGroup.size() >= 1 && data.ageGroup.size() <= 40 &&
+        data.resourceUrl is string && data.resourceUrl.size() >= 1 && data.resourceUrl.size() <= 500 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'titleKa', 'category', 'dateLabel', 'imageUrl',
+          'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
+          'imageUrl', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        data.category in ['school', 'events', 'library', 'community'] &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll([
+          'nameKa', 'descriptionKa', 'category', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameKa', 'nameEs', 'nameEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'websiteUrl', 'category', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.nameKa is string && data.nameKa.size() >= 1 && data.nameKa.size() <= 160 &&
+        isOptionalString(data, 'nameEs', 160) &&
+        isOptionalString(data, 'nameEu', 160) &&
+        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 1500 &&
+        isOptionalString(data, 'descriptionEs', 1500) &&
+        isOptionalString(data, 'descriptionEu', 1500) &&
+        isOptionalString(data, 'websiteUrl', 300) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll([
+          'senderName', 'email', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderName', 'email', 'phone', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 100 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        isOptionalString(data, 'phone', 40) &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 150 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1500 &&
+        data.status in ['unread', 'read', 'archived'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSchoolSettings(data) {
+      return data.keys().hasAll(['registrationOpen', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'registrationOpen',
+          'registrationNoticeKa', 'registrationNoticeEs', 'registrationNoticeEu',
+          'heroTitleKa', 'heroTitleEs', 'heroTitleEu',
+          'heroSubtitleKa', 'heroSubtitleEs', 'heroSubtitleEu',
+          'programLeadKa', 'programLeadEs', 'programLeadEu',
+          'scheduleKa', 'scheduleEs', 'scheduleEu',
+          'address', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
+          'gaMeasurementId', 'seoDescriptionKa', 'seoDescriptionEs', 'seoDescriptionEu',
+          'updatedAt'
+        ]) &&
+        data.registrationOpen is bool &&
+        isOptionalString(data, 'registrationNoticeKa', 1500) &&
+        isOptionalString(data, 'registrationNoticeEs', 1500) &&
+        isOptionalString(data, 'registrationNoticeEu', 1500) &&
+        isOptionalString(data, 'heroTitleKa', 200) &&
+        isOptionalString(data, 'heroTitleEs', 200) &&
+        isOptionalString(data, 'heroTitleEu', 200) &&
+        isOptionalString(data, 'heroSubtitleKa', 2000) &&
+        isOptionalString(data, 'heroSubtitleEs', 2000) &&
+        isOptionalString(data, 'heroSubtitleEu', 2000) &&
+        isOptionalString(data, 'programLeadKa', 1500) &&
+        isOptionalString(data, 'programLeadEs', 1500) &&
+        isOptionalString(data, 'programLeadEu', 1500) &&
+        isOptionalString(data, 'scheduleKa', 120) &&
+        isOptionalString(data, 'scheduleEs', 120) &&
+        isOptionalString(data, 'scheduleEu', 120) &&
+        isOptionalString(data, 'address', 200) &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'email', 120) &&
+        isOptionalString(data, 'facebookUrl', 300) &&
+        isOptionalString(data, 'youtubeUrl', 300) &&
+        (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.size() <= 32 && (data.gaMeasurementId == '' || data.gaMeasurementId.matches('^G-[A-Z0-9]{4,20}$')))) &&
+        isOptionalString(data, 'seoDescriptionKa', 320) &&
+        isOptionalString(data, 'seoDescriptionEs', 320) &&
+        isOptionalString(data, 'seoDescriptionEu', 320) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 0. School Settings (Public Single-Doc Get, Admin Write)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow create, update: if isValidId(settingId) && isAdmin() &&
+        isValidSchoolSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 1. Admins (Teachers / Administrators)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isBootstrapAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(adminId) && isBootstrapAdmin() &&
+        isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId) && isBootstrapAdmin() &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'email']);
+      allow delete: if isValidId(adminId) && isBootstrapAdmin();
+    }
+
+    // 2. School Library Books (Public Read, Admin Write)
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(bookId) && isAdmin() &&
+        isValidBook(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isAdmin() &&
+        isValidBook(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu', 'author', 'ageGroup', 'category',
+          'descriptionKa', 'descriptionEs', 'descriptionEu', 'imageUrl',
+          'totalCopies', 'availableCopies', 'status', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    // 3. Book Reservations (Public Create with Parent Existence Check, Admin Read/Manage)
+    match /bookReservations/{reservationId} {
+      allow get: if isValidId(reservationId) && isAdmin();
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(reservationId) &&
+        isValidBookReservation(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/books/$(incoming().bookId));
+      allow update: if isValidId(reservationId) && isAdmin() &&
+        isValidBookReservation(incoming()) &&
+        incoming().bookId == existing().bookId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'notes', 'pickupDate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // 4. Student Registrations (Public Create when Registration Open, Admin Read/Manage)
+    match /studentRegistrations/{registrationId} {
+      allow get: if isValidId(registrationId) && isAdmin();
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(registrationId) &&
+        isValidStudentRegistration(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!exists(/databases/$(database)/documents/settings/school) ||
+          get(/databases/$(database)/documents/settings/school).data.registrationOpen == true);
+      allow update: if isValidId(registrationId) && isAdmin() &&
+        isValidStudentRegistration(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'notes', 'georgianLevel', 'updatedAt'
+        ]);
+      allow delete: if isValidId(registrationId) && isAdmin();
+    }
+
+    // 5. School Events & Projects (Public Read, Admin Write)
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(eventId) && isAdmin() &&
+        isValidSchoolEvent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isAdmin() &&
+        isValidSchoolEvent(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'eventType', 'dateLabel', 'location', 'imageUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // 6. Blog Posts (Public Read, Admin Write)
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(postId) && isAdmin() &&
+        isValidBlogPost(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && isAdmin() &&
+        isValidBlogPost(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'excerptKa', 'excerptEs', 'excerptEu',
+          'contentKa', 'contentEs', 'contentEu',
+          'author', 'publishedDate', 'imageUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // 7. Electronic Materials (Public Read, Admin Write)
+    match /eMaterials/{materialId} {
+      allow get: if isValidId(materialId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(materialId) && isAdmin() &&
+        isValidElectronicMaterial(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(materialId) && isAdmin() &&
+        isValidElectronicMaterial(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'subject', 'format', 'ageGroup', 'resourceUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    // 8. Gallery Items (Public Read, Admin Write)
+    match /galleryItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(itemId) && isAdmin() &&
+        isValidGalleryItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isAdmin() &&
+        isValidGalleryItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
+          'imageUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 9. Partners (Public Read, Admin Write)
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(partnerId) && isAdmin() &&
+        isValidPartner(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(partnerId) && isAdmin() &&
+        isValidPartner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameKa', 'nameEs', 'nameEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'websiteUrl', 'category', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(partnerId) && isAdmin();
+    }
+
+    // 10. Contact Messages (Public Create, Admin Read/Manage)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().status == 'unread' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(messageId) && isAdmin() &&
+        isValidContactMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+  }
+}

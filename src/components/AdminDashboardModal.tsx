@@ -1,0 +1,2323 @@
+import React, { useEffect, useState } from 'react';
+import { signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Database,
+  FileText,
+  Globe,
+  LogOut,
+  Mail,
+  Pencil,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { IMAGES } from '../data/initialContent';
+import { auth, googleProvider } from '../firebase';
+import { TRANSLATIONS } from '../locales';
+import {
+  adminCreateBlogPost,
+  adminCreateBook,
+  adminCreateEvent,
+  adminCreateGalleryItem,
+  adminCreateMaterial,
+  adminCreatePartner,
+  adminDeleteDoc,
+  adminSaveSchoolSettings,
+  adminUpdateBlogPost,
+  adminUpdateBook,
+  adminUpdateEvent,
+  adminUpdateGalleryItem,
+  adminUpdateMaterial,
+  adminUpdatePartner,
+  seedInitialContentToFirestore,
+  subscribeAdminCollection,
+  updateContactMessageStatus,
+  updateRegistrationStatus,
+  updateReservationStatus,
+} from '../services/firestoreService';
+import {
+  BlogPost,
+  Book,
+  BookReservation,
+  ContactMessage,
+  ElectronicMaterial,
+  GalleryItem,
+  Language,
+  MAX_LENGTHS,
+  Partner,
+  SchoolEvent,
+  SchoolSettings,
+  StudentRegistration,
+} from '../types';
+import { isValidGaMeasurementId } from '../utils/analytics';
+import { RichTextEditor } from './RichTextEditor';
+
+interface AdminDashboardModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  lang: Language;
+  user: User | null;
+  isAuthorizedAdmin: boolean;
+  settings: SchoolSettings;
+  booksInDb: Book[];
+  eventsInDb: SchoolEvent[];
+  blogPostsInDb: BlogPost[];
+  materialsInDb: ElectronicMaterial[];
+  galleryInDb: GalleryItem[];
+  partnersInDb: Partner[];
+  onSuccess: (msg: string) => void;
+  onError: (msg: string) => void;
+}
+
+type AdminTab = 'library' | 'events' | 'blog' | 'registrations' | 'community' | 'settings';
+type LocalizedField = Record<Language, string>;
+
+const EMPTY_LOC: LocalizedField = { ka: '', es: '', eu: '' };
+
+const LANG_LABEL: Record<Language, string> = {
+  ka: 'KA · ქართული',
+  es: 'ES · Español',
+  eu: 'EU · Euskara',
+};
+
+function hasAnyValue(loc: LocalizedField): boolean {
+  return Boolean(loc.ka.trim() || loc.es.trim() || loc.eu.trim());
+}
+
+function LangDots({ values, activeLang }: { values: LocalizedField; activeLang: Language }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold">
+      {(['ka', 'es', 'eu'] as Language[]).map((code) => {
+        const filled = values[code].trim().length > 0;
+        const isCurrent = activeLang === code;
+        return (
+          <span
+            key={code}
+            className={`px-1.5 py-0.5 rounded uppercase ${
+              isCurrent
+                ? 'bg-[#8B1E24] text-white'
+                : filled
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-[#F3EDE2] text-[#78716C]'
+            }`}
+          >
+            {code}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
+  isOpen,
+  onClose,
+  lang,
+  user,
+  isAuthorizedAdmin,
+  settings,
+  booksInDb,
+  eventsInDb,
+  blogPostsInDb,
+  materialsInDb,
+  galleryInDb,
+  partnersInDb,
+  onSuccess,
+  onError,
+}) => {
+  const t = TRANSLATIONS[lang];
+  const [activeTab, setActiveTab] = useState<AdminTab>('library');
+  const [editLang, setEditLang] = useState<Language>('ka');
+
+  const [reservations, setReservations] = useState<BookReservation[]>([]);
+  const [registrations, setRegistrations] = useState<StudentRegistration[]>([]);
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [seeding, setSeeding] = useState(false);
+
+  // Settings Form Draft
+  const [settingsDraft, setSettingsDraft] = useState<SchoolSettings>(settings);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  useEffect(() => {
+    setSettingsDraft(settings);
+  }, [settings, isOpen]);
+
+  // Add/Edit Book Form
+  const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const [bookTitle, setBookTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [bookDesc, setBookDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [bookAuthor, setBookAuthor] = useState('');
+  const [bookAgeGroup, setBookAgeGroup] = useState('6–10 წელი');
+  const [bookCategory, setBookCategory] = useState('ზღაპრები');
+  const [bookCopies, setBookCopies] = useState('2');
+  const [bookAvailableCopies, setBookAvailableCopies] = useState('2');
+
+  // Add/Edit Project (Event) Form
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [evTitle, setEvTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [evDesc, setEvDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [evType, setEvType] = useState<'upcoming' | 'completed'>('upcoming');
+  const [evDate, setEvDate] = useState('');
+  const [evLocation, setEvLocation] = useState('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
+
+  // Add/Edit Blog Form
+  const [editingBlogId, setEditingBlogId] = useState<string | null>(null);
+  const [blogTitle, setBlogTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [blogExcerpt, setBlogExcerpt] = useState<LocalizedField>(EMPTY_LOC);
+  const [blogContent, setBlogContent] = useState<LocalizedField>(EMPTY_LOC);
+  const [blogAuthor, setBlogAuthor] = useState('სკოლის ადმინისტრაცია');
+  const [blogDate, setBlogDate] = useState('');
+
+  // Add/Edit E-Material Form
+  const [editingMatId, setEditingMatId] = useState<string | null>(null);
+  const [matTitle, setMatTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [matDesc, setMatDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [matSubject, setMatSubject] = useState<ElectronicMaterial['subject']>('language');
+  const [matFormat, setMatFormat] = useState<ElectronicMaterial['format']>('PDF');
+  const [matAge, setMatAge] = useState('6–12 წელი');
+  const [matUrl, setMatUrl] = useState('');
+
+  // Add/Edit Gallery Form
+  const [editingGalleryId, setEditingGalleryId] = useState<string | null>(null);
+  const [galTitle, setGalTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [galCat, setGalCat] = useState<GalleryItem['category']>('school');
+  const [galDate, setGalDate] = useState('');
+  const [galUrl, setGalUrl] = useState<string>(IMAGES.culturalWorkshop);
+
+  // Add/Edit Partner Form
+  const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
+  const [partnerName, setPartnerName] = useState<LocalizedField>(EMPTY_LOC);
+  const [partnerDesc, setPartnerDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [partnerCategory, setPartnerCategory] = useState('კულტურული პარტნიორი');
+  const [partnerUrl, setPartnerUrl] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !isAuthorizedAdmin) return;
+
+    const unsubRes = subscribeAdminCollection<BookReservation>(
+      'bookReservations',
+      'createdAt',
+      setReservations,
+    );
+    const unsubReg = subscribeAdminCollection<StudentRegistration>(
+      'studentRegistrations',
+      'createdAt',
+      setRegistrations,
+    );
+    const unsubMsg = subscribeAdminCollection<ContactMessage>(
+      'contactMessages',
+      'createdAt',
+      setMessages,
+    );
+
+    return () => {
+      unsubRes();
+      unsubReg();
+      unsubMsg();
+    };
+  }, [isOpen, isAuthorizedAdmin]);
+
+  if (!isOpen) return null;
+
+  const resetBookForm = () => {
+    setEditingBookId(null);
+    setBookTitle(EMPTY_LOC);
+    setBookDesc(EMPTY_LOC);
+    setBookAuthor('');
+    setBookAgeGroup('6–10 წელი');
+    setBookCategory('ზღაპრები');
+    setBookCopies('2');
+    setBookAvailableCopies('2');
+  };
+
+  const resetEventForm = () => {
+    setEditingEventId(null);
+    setEvTitle(EMPTY_LOC);
+    setEvDesc(EMPTY_LOC);
+    setEvType('upcoming');
+    setEvDate('');
+    setEvLocation('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
+  };
+
+  const resetBlogForm = () => {
+    setEditingBlogId(null);
+    setBlogTitle(EMPTY_LOC);
+    setBlogExcerpt(EMPTY_LOC);
+    setBlogContent(EMPTY_LOC);
+    setBlogAuthor('სკოლის ადმინისტრაცია');
+    setBlogDate('');
+  };
+
+  const resetMatForm = () => {
+    setEditingMatId(null);
+    setMatTitle(EMPTY_LOC);
+    setMatDesc(EMPTY_LOC);
+    setMatSubject('language');
+    setMatFormat('PDF');
+    setMatAge('6–12 წელი');
+    setMatUrl('');
+  };
+
+  const resetGalleryForm = () => {
+    setEditingGalleryId(null);
+    setGalTitle(EMPTY_LOC);
+    setGalCat('school');
+    setGalDate('');
+    setGalUrl(IMAGES.culturalWorkshop);
+  };
+
+  const resetPartnerForm = () => {
+    setEditingPartnerId(null);
+    setPartnerName(EMPTY_LOC);
+    setPartnerDesc(EMPTY_LOC);
+    setPartnerCategory('კულტურული პარტნიორი');
+    setPartnerUrl('');
+  };
+
+  const handleGoogleLogin = async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Google sign-in failed');
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOut(auth);
+  };
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    try {
+      const added = await seedInitialContentToFirestore();
+      onSuccess(`${t.adminSeedDone} (${added})`);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Seed failed');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  type SettingLocKey =
+    | 'registrationNotice'
+    | 'heroTitle'
+    | 'heroSubtitle'
+    | 'programLead'
+    | 'schedule'
+    | 'seoDescription';
+
+  const getSettingLoc = (baseKey: SettingLocKey): string => {
+    const suffix = editLang === 'ka' ? 'Ka' : editLang === 'es' ? 'Es' : 'Eu';
+    return (settingsDraft[`${baseKey}${suffix}` as keyof SchoolSettings] as string) || '';
+  };
+
+  const setSettingLoc = (baseKey: SettingLocKey, val: string) => {
+    const suffix = editLang === 'ka' ? 'Ka' : editLang === 'es' ? 'Es' : 'Eu';
+    setSettingsDraft((prev) => ({
+      ...prev,
+      [`${baseKey}${suffix}`]: val,
+    }));
+  };
+
+  const getSettingLocMap = (baseKey: SettingLocKey): LocalizedField => ({
+    ka: (settingsDraft[`${baseKey}Ka` as keyof SchoolSettings] as string) || '',
+    es: (settingsDraft[`${baseKey}Es` as keyof SchoolSettings] as string) || '',
+    eu: (settingsDraft[`${baseKey}Eu` as keyof SchoolSettings] as string) || '',
+  });
+
+  const pendingReservationsCount = reservations.filter((r) => r.status === 'pending').length;
+  const newRegistrationsCount = registrations.filter((r) => r.status === 'new').length;
+  const unreadMessagesCount = messages.filter((m) => m.status === 'unread').length;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-[#FBF9F5] w-full h-[100dvh] flex flex-col overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-modal-title"
+    >
+      {/* Full-Screen Sticky Top Workspace Bar */}
+      <header className="bg-white border-b border-[#E5DDD0] px-4 sm:px-6 lg:px-8 py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#8B1E24]/10 flex items-center justify-center text-[#8B1E24] shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="admin-modal-title"
+                className="font-display text-base sm:text-xl font-semibold text-[#1C1917] truncate"
+              >
+                {t.adminTitle}
+              </h2>
+              <p className="text-xs text-[#57534E] truncate hidden sm:block">{t.adminSubtitle}</p>
+            </div>
+          </div>
+
+          {/* Right Toolbar Controls: Unified Editing Language Switcher + Auth + Back to Site */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {isAuthorizedAdmin && (
+              <div className="inline-flex items-center gap-1.5 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg p-1">
+                <span className="hidden md:inline-flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-[#57534E]">
+                  <Globe className="w-3.5 h-3.5 text-[#8B1E24]" />
+                  {t.editLangLabel}
+                </span>
+                {(['ka', 'es', 'eu'] as Language[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setEditLang(code)}
+                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      editLang === code
+                        ? 'bg-[#8B1E24] text-white shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {code === 'ka' ? 'ქარ' : code === 'es' ? 'ES' : 'EU'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {user && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg text-xs font-medium cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.adminSignOutBtn}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#8B1E24] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{t.backToSiteBtn}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Scrollable Full-Screen Content */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+        <div className="max-w-7xl mx-auto">
+          {!user ? (
+            <div className="max-w-md mx-auto my-12 bg-white border border-[#E5DDD0] rounded-2xl p-8 text-center shadow-sm">
+              <ShieldCheck className="w-10 h-10 text-[#8B1E24] mx-auto mb-4" />
+              <h3 className="font-display text-xl font-semibold text-[#1C1917] mb-2">
+                {t.adminTitle}
+              </h3>
+              <p className="text-sm text-[#57534E] leading-relaxed mb-6">{t.adminSubtitle}</p>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="w-full min-h-[44px] py-3 px-5 text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors cursor-pointer"
+              >
+                {t.adminSignInBtn}
+              </button>
+            </div>
+          ) : !isAuthorizedAdmin ? (
+            <div className="max-w-lg mx-auto my-12 bg-white border border-red-200 rounded-2xl p-8 text-center">
+              <p className="text-sm font-medium text-[#8B1E24] mb-4">{t.adminUnauthorized}</p>
+              <p className="text-xs text-[#57534E] mb-6">{user.email}</p>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="min-h-[44px] px-5 py-2.5 text-sm font-medium bg-[#F3EDE2] rounded-lg text-[#1C1917] cursor-pointer"
+              >
+                {t.adminSignOutBtn}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-6 pb-10">
+              {/* Database Seed Banner if catalog is empty */}
+              {booksInDb.length === 0 && (
+                <div className="bg-[#FBF3E0] border border-[#C58B17]/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <Database className="w-5 h-5 text-[#C58B17] shrink-0" />
+                    <p className="text-sm text-[#1C1917]">
+                      Firestore კატალოგი ცარიელია — დააჭირეთ ღილაკს საწყისი წიგნების, პროექტებისა და მასალების ბაზაში ასატვირთად.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={seeding}
+                    onClick={handleSeed}
+                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer shrink-0"
+                  >
+                    {seeding ? t.loadingText : t.adminSeedBtn}
+                  </button>
+                </div>
+              )}
+
+              {/* Scrollable Admin Navigation Tabs + Active Language Indicator */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5DDD0] pb-4">
+                <div className="flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      {
+                        key: 'library',
+                        label: `${t.adminTabLibrary} (${pendingReservationsCount})`,
+                        icon: BookOpen,
+                      },
+                      { key: 'events', label: t.adminTabEvents, icon: Calendar },
+                      { key: 'blog', label: t.adminTabBlog, icon: FileText },
+                      {
+                        key: 'registrations',
+                        label: `${t.adminTabRegistrations} (${newRegistrationsCount})`,
+                        icon: Users,
+                      },
+                      {
+                        key: 'community',
+                        label: `${t.adminTabCommunity} (${unreadMessagesCount})`,
+                        icon: Mail,
+                      },
+                      {
+                        key: 'settings',
+                        label: t.adminTabSettings,
+                        icon: Settings,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setActiveTab(tab.key)}
+                        className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          activeTab === tab.key
+                            ? 'bg-white text-[#8B1E24] shadow-xs'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#57534E]">
+                  <span className="font-medium">
+                    {LANG_LABEL[editLang]}
+                  </span>
+                  {booksInDb.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={seeding}
+                      onClick={handleSeed}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#57534E] bg-white border border-[#E5DDD0] rounded-lg hover:text-[#1C1917] cursor-pointer shrink-0"
+                    >
+                      <Database className="w-3.5 h-3.5" />
+                      <span>{t.adminSeedBtn}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* TAB 1: Library & Book Reservations */}
+              {activeTab === 'library' && (
+                <div className="space-y-8">
+                  <div>
+                    <h3 className="font-display text-lg font-semibold text-[#1C1917] mb-3">
+                      წიგნის დაჯავშნის მოთხოვნები ({reservations.length})
+                    </h3>
+                    {reservations.length === 0 ? (
+                      <div className="bg-white border border-[#E5DDD0] rounded-xl p-6 text-sm text-[#57534E]">
+                        დაჯავშნის მოთხოვნები ჯერ არ შემოსულა.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {reservations.map((res) => (
+                          <div
+                            key={res.id}
+                            className="bg-white border border-[#E5DDD0] rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                                <span className="font-semibold text-[#8B1E24]">
+                                  სტატუსი: {res.status}
+                                </span>
+                                <span>·</span>
+                                <span className="tabular-nums">წაღების თარიღი: {res.pickupDate}</span>
+                              </div>
+                              <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                                {res.bookTitle}
+                              </h4>
+                              <p className="text-xs sm:text-sm text-[#57534E]">
+                                მოსწავლე: <strong className="text-[#1C1917]">{res.studentName}</strong> · მშობელი:{' '}
+                                <strong className="text-[#1C1917]">{res.parentName}</strong>
+                              </p>
+                              <p className="text-xs text-[#57534E] tabular-nums">
+                                {res.contactPhone} · {res.contactEmail}
+                              </p>
+                              {res.notes && (
+                                <p className="text-xs text-[#57534E] italic">„{res.notes}“</p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateReservationStatus(res, 'approved', booksInDb)
+                                    .then(() => onSuccess('დაჯავშნა დადასტურდა'))
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg cursor-pointer"
+                              >
+                                დადასტურება
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateReservationStatus(res, 'borrowed', booksInDb)
+                                    .then(() => onSuccess('მონიშნულია გაცემულად'))
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-[#8B1E24] text-white hover:bg-[#70161B] rounded-lg cursor-pointer"
+                              >
+                                გაცემულია
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateReservationStatus(res, 'returned', booksInDb)
+                                    .then(() => onSuccess('წიგნი დაბრუნებულია'))
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 rounded-lg cursor-pointer"
+                              >
+                                დაბრუნებულია
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  adminDeleteDoc('bookReservations', res.id)
+                                    .then(() => onSuccess('ჩანაწერი წაიშალა'))
+                                    .catch((e) => onError(String(e)))
+                                }
+                                aria-label="Delete reservation"
+                                className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Add / Edit Book Form & Catalog */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-6 border-t border-[#E5DDD0]">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedTitleKa =
+                          bookTitle.ka.trim() || bookTitle.es.trim() || bookTitle.eu.trim();
+                        if (!resolvedTitleKa) {
+                          onError(t.validationRequired);
+                          return;
+                        }
+                        const copies = Math.max(1, parseInt(bookCopies, 10) || 1);
+                        const avail = Math.max(
+                          0,
+                          Math.min(copies, parseInt(bookAvailableCopies, 10) || 0),
+                        );
+                        try {
+                          if (editingBookId) {
+                            await adminUpdateBook(editingBookId, {
+                              titleKa: resolvedTitleKa,
+                              titleEs: bookTitle.es,
+                              titleEu: bookTitle.eu,
+                              author: bookAuthor,
+                              ageGroup: bookAgeGroup,
+                              category: bookCategory,
+                              descriptionKa: bookDesc.ka,
+                              descriptionEs: bookDesc.es,
+                              descriptionEu: bookDesc.eu,
+                              totalCopies: copies,
+                              availableCopies: avail,
+                              status: avail > 0 ? 'available' : 'borrowed',
+                            });
+                            onSuccess('წიგნი განახლდა');
+                          } else {
+                            await adminCreateBook({
+                              titleKa: resolvedTitleKa,
+                              titleEs: bookTitle.es,
+                              titleEu: bookTitle.eu,
+                              author: bookAuthor,
+                              ageGroup: bookAgeGroup,
+                              category: bookCategory,
+                              descriptionKa: bookDesc.ka,
+                              descriptionEs: bookDesc.es,
+                              descriptionEu: bookDesc.eu,
+                              imageUrl: IMAGES.libraryShowcase,
+                              totalCopies: copies,
+                              availableCopies: copies,
+                              status: 'available',
+                              isPublished: true,
+                            });
+                            onSuccess('ახალი წიგნი დაემატა ბიბლიოთეკას');
+                          }
+                          resetBookForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error');
+                        }
+                      }}
+                      className="lg:col-span-6 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
+                          <Plus className="w-4 h-4 text-[#8B1E24]" />
+                          <span>{editingBookId ? 'წიგნის რედაქტირება' : 'ახალი წიგნის დამატება'}</span>
+                        </h4>
+                        {editingBookId && (
+                          <button
+                            type="button"
+                            onClick={resetBookForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            წიგნის სათაური ({LANG_LABEL[editLang]}) *
+                          </label>
+                          <LangDots values={bookTitle} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(bookTitle)}
+                          maxLength={MAX_LENGTHS.title}
+                          placeholder={`სათაური (${editLang.toUpperCase()})`}
+                          value={bookTitle[editLang]}
+                          onChange={(e) =>
+                            setBookTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <input
+                        type="text"
+                        required
+                        maxLength={MAX_LENGTHS.name}
+                        placeholder="ავტორი *"
+                        value={bookAuthor}
+                        onChange={(e) => setBookAuthor(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                      />
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.ageGroup}
+                          placeholder="ასაკი"
+                          value={bookAgeGroup}
+                          onChange={(e) => setBookAgeGroup(e.target.value)}
+                          className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.category}
+                          placeholder="კატეგორია"
+                          value={bookCategory}
+                          onChange={(e) => setBookCategory(e.target.value)}
+                          className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] text-[#57534E] mb-1">სულ ეგზემპლარი</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            required
+                            value={bookCopies}
+                            onChange={(e) => setBookCopies(e.target.value)}
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg tabular-nums"
+                          />
+                        </div>
+                        {editingBookId && (
+                          <div>
+                            <label className="block text-[11px] text-[#57534E] mb-1">თავისუფალი</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={500}
+                              required
+                              value={bookAvailableCopies}
+                              onChange={(e) => setBookAvailableCopies(e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg tabular-nums"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            აღწერა ({LANG_LABEL[editLang]})
+                          </span>
+                          <LangDots values={bookDesc} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`book-desc-${editingBookId || 'new'}-${editLang}`}
+                          value={bookDesc[editLang]}
+                          onChange={(html) =>
+                            setBookDesc((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`წიგნის აღწერა (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.bookDesc}
+                          minHeightClass="min-h-[110px]"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                      >
+                        {editingBookId ? t.saveChangesBtn : 'წიგნის შენახვა'}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-6 space-y-2">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917] mb-2">
+                        ბიბლიოთეკის წიგნები ბაზაში ({booksInDb.length})
+                      </h4>
+                      {booksInDb.map((b) => (
+                        <div
+                          key={b.id}
+                          className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#1C1917] truncate">{b.titleKa}</p>
+                            <p className="text-xs text-[#57534E] tabular-nums">
+                              {b.author} · {b.availableCopies}/{b.totalCopies} თავისუფალი
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={t.editBtn}
+                              onClick={() => {
+                                setEditingBookId(b.id);
+                                setBookTitle({
+                                  ka: b.titleKa || '',
+                                  es: b.titleEs || '',
+                                  eu: b.titleEu || '',
+                                });
+                                setBookDesc({
+                                  ka: b.descriptionKa || '',
+                                  es: b.descriptionEs || '',
+                                  eu: b.descriptionEu || '',
+                                });
+                                setBookAuthor(b.author);
+                                setBookAgeGroup(b.ageGroup);
+                                setBookCategory(b.category);
+                                setBookCopies(String(b.totalCopies));
+                                setBookAvailableCopies(String(b.availableCopies));
+                              }}
+                              className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminDeleteDoc('books', b.id)
+                                  .then(() => onSuccess('წიგნი წაიშალა'))
+                                  .catch((e) => onError(String(e)))
+                              }
+                              className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: Projects (Events & Projects) */}
+              {activeTab === 'events' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const resolvedTitleKa =
+                        evTitle.ka.trim() || evTitle.es.trim() || evTitle.eu.trim();
+                      const resolvedDescKa =
+                        evDesc.ka.trim() || evDesc.es.trim() || evDesc.eu.trim();
+                      if (!resolvedTitleKa || !resolvedDescKa) {
+                        onError(t.validationRequired);
+                        return;
+                      }
+                      try {
+                        if (editingEventId) {
+                          await adminUpdateEvent(editingEventId, {
+                            titleKa: resolvedTitleKa,
+                            titleEs: evTitle.es,
+                            titleEu: evTitle.eu,
+                            descriptionKa: resolvedDescKa,
+                            descriptionEs: evDesc.es,
+                            descriptionEu: evDesc.eu,
+                            eventType: evType,
+                            dateLabel: evDate,
+                            location: evLocation,
+                          });
+                          onSuccess('პროექტი განახლდა');
+                        } else {
+                          await adminCreateEvent({
+                            titleKa: resolvedTitleKa,
+                            titleEs: evTitle.es,
+                            titleEu: evTitle.eu,
+                            descriptionKa: resolvedDescKa,
+                            descriptionEs: evDesc.es,
+                            descriptionEu: evDesc.eu,
+                            eventType: evType,
+                            dateLabel: evDate,
+                            location: evLocation,
+                            imageUrl: IMAGES.culturalWorkshop,
+                            isPublished: true,
+                          });
+                          onSuccess('პროექტი დაემატა');
+                        }
+                        resetEventForm();
+                      } catch (err) {
+                        onError(err instanceof Error ? err.message : 'Error');
+                      }
+                    }}
+                    className="lg:col-span-6 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                        {editingEventId ? 'პროექტის რედაქტირება' : 'ახალი პროექტის დამატება'}
+                      </h4>
+                      {editingEventId && (
+                        <button
+                          type="button"
+                          onClick={resetEventForm}
+                          className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                        >
+                          {t.cancelBtn}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-[#57534E]">
+                          პროექტის სათაური ({LANG_LABEL[editLang]}) *
+                        </label>
+                        <LangDots values={evTitle} activeLang={editLang} />
+                      </div>
+                      <input
+                        type="text"
+                        required={!hasAnyValue(evTitle)}
+                        maxLength={MAX_LENGTHS.title}
+                        placeholder={`სათაური (${editLang.toUpperCase()})`}
+                        value={evTitle[editLang]}
+                        onChange={(e) =>
+                          setEvTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                        }
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <select
+                        value={evType}
+                        onChange={(e) => setEvType(e.target.value as 'upcoming' | 'completed')}
+                        className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                      >
+                        <option value="upcoming">დაგეგმილი პროექტი</option>
+                        <option value="completed">ჩატარებული პროექტი</option>
+                      </select>
+                      <input
+                        type="text"
+                        required
+                        maxLength={MAX_LENGTHS.dateLabel}
+                        placeholder="თარიღი (მაგ. 25 მაისი · 12:00) *"
+                        value={evDate}
+                        onChange={(e) => setEvDate(e.target.value)}
+                        className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      required
+                      maxLength={MAX_LENGTHS.location}
+                      placeholder="ლოკაცია *"
+                      value={evLocation}
+                      onChange={(e) => setEvLocation(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                    />
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          პროექტის აღწერა ({LANG_LABEL[editLang]}) *
+                        </span>
+                        <LangDots values={evDesc} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`event-desc-${editingEventId || 'new'}-${editLang}`}
+                        value={evDesc[editLang]}
+                        onChange={(html) =>
+                          setEvDesc((prev) => ({ ...prev, [editLang]: html }))
+                        }
+                        placeholder={`პროექტის აღწერა (${editLang.toUpperCase()})`}
+                        maxLength={MAX_LENGTHS.eventDesc}
+                        minHeightClass="min-h-[150px]"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                    >
+                      {editingEventId ? t.saveChangesBtn : 'გამოქვეყნება'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-6 space-y-2">
+                    <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                      გამოქვეყნებული პროექტები ({eventsInDb.length})
+                    </h4>
+                    {eventsInDb.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#1C1917] truncate">{ev.titleKa}</p>
+                          <p className="text-xs text-[#57534E]">
+                            {ev.eventType === 'upcoming' ? t.eventUpcomingLabel : t.eventCompletedLabel} ·{' '}
+                            {ev.dateLabel}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={t.editBtn}
+                            onClick={() => {
+                              setEditingEventId(ev.id);
+                              setEvTitle({
+                                ka: ev.titleKa || '',
+                                es: ev.titleEs || '',
+                                eu: ev.titleEu || '',
+                              });
+                              setEvDesc({
+                                ka: ev.descriptionKa || '',
+                                es: ev.descriptionEs || '',
+                                eu: ev.descriptionEu || '',
+                              });
+                              setEvType(ev.eventType);
+                              setEvDate(ev.dateLabel);
+                              setEvLocation(ev.location);
+                            }}
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              adminDeleteDoc('events', ev.id)
+                                .then(() => onSuccess('პროექტი წაიშალა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: Blog & E-Materials */}
+              {activeTab === 'blog' && (
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
+                  {/* Left: Blog Posts */}
+                  <div className="xl:col-span-7 space-y-4">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedTitleKa =
+                          blogTitle.ka.trim() || blogTitle.es.trim() || blogTitle.eu.trim();
+                        const resolvedExcerptKa =
+                          blogExcerpt.ka.trim() || blogExcerpt.es.trim() || blogExcerpt.eu.trim();
+                        const resolvedContentKa =
+                          blogContent.ka.trim() || blogContent.es.trim() || blogContent.eu.trim();
+
+                        if (!resolvedTitleKa || !resolvedExcerptKa || !resolvedContentKa) {
+                          onError(t.validationRequired);
+                          return;
+                        }
+                        try {
+                          if (editingBlogId) {
+                            await adminUpdateBlogPost(editingBlogId, {
+                              titleKa: resolvedTitleKa,
+                              titleEs: blogTitle.es,
+                              titleEu: blogTitle.eu,
+                              excerptKa: resolvedExcerptKa,
+                              excerptEs: blogExcerpt.es,
+                              excerptEu: blogExcerpt.eu,
+                              contentKa: resolvedContentKa,
+                              contentEs: blogContent.es,
+                              contentEu: blogContent.eu,
+                              author: blogAuthor,
+                              publishedDate: blogDate,
+                            });
+                            onSuccess('ბლოგის სტატია განახლდა');
+                          } else {
+                            await adminCreateBlogPost({
+                              titleKa: resolvedTitleKa,
+                              titleEs: blogTitle.es,
+                              titleEu: blogTitle.eu,
+                              excerptKa: resolvedExcerptKa,
+                              excerptEs: blogExcerpt.es,
+                              excerptEu: blogExcerpt.eu,
+                              contentKa: resolvedContentKa,
+                              contentEs: blogContent.es,
+                              contentEu: blogContent.eu,
+                              author: blogAuthor,
+                              publishedDate: blogDate,
+                              imageUrl: IMAGES.heroClassroom,
+                              isPublished: true,
+                            });
+                            onSuccess('ბლოგის სტატია გამოქვეყნდა');
+                          }
+                          resetBlogForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error');
+                        }
+                      }}
+                      className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                          {editingBlogId ? 'სტატიის რედაქტირება' : 'ახალი ბლოგის სტატია'}
+                        </h4>
+                        {editingBlogId && (
+                          <button
+                            type="button"
+                            onClick={resetBlogForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            სტატიის სათაური ({LANG_LABEL[editLang]}) *
+                          </label>
+                          <LangDots values={blogTitle} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(blogTitle)}
+                          maxLength={MAX_LENGTHS.blogTitle}
+                          placeholder={`სათაური (${editLang.toUpperCase()})`}
+                          value={blogTitle[editLang]}
+                          onChange={(e) =>
+                            setBlogTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.author}
+                          placeholder="ავტორი *"
+                          value={blogAuthor}
+                          onChange={(e) => setBlogAuthor(e.target.value)}
+                          className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.shortDate}
+                          placeholder="თარიღი *"
+                          value={blogDate}
+                          onChange={(e) => setBlogDate(e.target.value)}
+                          className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            მოკლე ანოტაცია ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={blogExcerpt} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`blog-excerpt-${editingBlogId || 'new'}-${editLang}`}
+                          value={blogExcerpt[editLang]}
+                          onChange={(html) =>
+                            setBlogExcerpt((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`მოკლე ანოტაცია (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.excerpt}
+                          minHeightClass="min-h-[95px]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            სტატიის სრული ტექსტი ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={blogContent} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`blog-content-${editingBlogId || 'new'}-${editLang}`}
+                          value={blogContent[editLang]}
+                          onChange={(html) =>
+                            setBlogContent((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`სტატიის სრული ტექსტი (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.blogContent}
+                          minHeightClass="min-h-[220px]"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                      >
+                        {editingBlogId ? t.saveChangesBtn : 'სტატიის გამოქვეყნება'}
+                      </button>
+                    </form>
+
+                    {blogPostsInDb.map((p) => (
+                      <div
+                        key={p.id}
+                        className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-3 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-sm font-medium text-[#1C1917] truncate">{p.titleKa}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={t.editBtn}
+                            onClick={() => {
+                              setEditingBlogId(p.id);
+                              setBlogTitle({
+                                ka: p.titleKa || '',
+                                es: p.titleEs || '',
+                                eu: p.titleEu || '',
+                              });
+                              setBlogExcerpt({
+                                ka: p.excerptKa || '',
+                                es: p.excerptEs || '',
+                                eu: p.excerptEu || '',
+                              });
+                              setBlogContent({
+                                ka: p.contentKa || '',
+                                es: p.contentEs || '',
+                                eu: p.contentEu || '',
+                              });
+                              setBlogAuthor(p.author);
+                              setBlogDate(p.publishedDate);
+                            }}
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              adminDeleteDoc('blogPosts', p.id)
+                                .then(() => onSuccess('სტატია წაიშალა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Right: E-Materials */}
+                  <div className="xl:col-span-5 space-y-4">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedTitleKa =
+                          matTitle.ka.trim() || matTitle.es.trim() || matTitle.eu.trim();
+                        const resolvedDescKa =
+                          matDesc.ka.trim() || matDesc.es.trim() || matDesc.eu.trim();
+                        if (!resolvedTitleKa || !resolvedDescKa) {
+                          onError(t.validationRequired);
+                          return;
+                        }
+                        try {
+                          if (editingMatId) {
+                            await adminUpdateMaterial(editingMatId, {
+                              titleKa: resolvedTitleKa,
+                              titleEs: matTitle.es,
+                              titleEu: matTitle.eu,
+                              descriptionKa: resolvedDescKa,
+                              descriptionEs: matDesc.es,
+                              descriptionEu: matDesc.eu,
+                              subject: matSubject,
+                              format: matFormat,
+                              ageGroup: matAge,
+                              resourceUrl: matUrl,
+                            });
+                            onSuccess('ელ-მასალა განახლდა');
+                          } else {
+                            await adminCreateMaterial({
+                              titleKa: resolvedTitleKa,
+                              titleEs: matTitle.es,
+                              titleEu: matTitle.eu,
+                              descriptionKa: resolvedDescKa,
+                              descriptionEs: matDesc.es,
+                              descriptionEu: matDesc.eu,
+                              subject: matSubject,
+                              format: matFormat,
+                              ageGroup: matAge,
+                              resourceUrl: matUrl,
+                              isPublished: true,
+                            });
+                            onSuccess('ელ-მასალა დაემატა');
+                          }
+                          resetMatForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error');
+                        }
+                      }}
+                      className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                          {editingMatId ? 'ელ-მასალის რედაქტირება' : 'ახალი ელექტრონული მასალა'}
+                        </h4>
+                        {editingMatId && (
+                          <button
+                            type="button"
+                            onClick={resetMatForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            მასალის სათაური ({LANG_LABEL[editLang]}) *
+                          </label>
+                          <LangDots values={matTitle} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(matTitle)}
+                          maxLength={MAX_LENGTHS.title}
+                          placeholder={`სათაური (${editLang.toUpperCase()})`}
+                          value={matTitle[editLang]}
+                          onChange={(e) =>
+                            setMatTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <select
+                          value={matSubject}
+                          onChange={(e) =>
+                            setMatSubject(e.target.value as ElectronicMaterial['subject'])
+                          }
+                          className="px-2 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        >
+                          <option value="language">ქართული ენა</option>
+                          <option value="history">ისტორია</option>
+                          <option value="geography">გეოგრაფია</option>
+                          <option value="culture">კულტურა</option>
+                        </select>
+                        <select
+                          value={matFormat}
+                          onChange={(e) =>
+                            setMatFormat(e.target.value as ElectronicMaterial['format'])
+                          }
+                          className="px-2 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        >
+                          <option value="PDF">PDF</option>
+                          <option value="Worksheet">Worksheet</option>
+                          <option value="Video">Video</option>
+                          <option value="Audio">Audio</option>
+                        </select>
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.ageGroup}
+                          value={matAge}
+                          onChange={(e) => setMatAge(e.target.value)}
+                          className="px-2.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+
+                      <input
+                        type="url"
+                        required
+                        maxLength={MAX_LENGTHS.url}
+                        placeholder="რესურსის ბმული (https://...) *"
+                        value={matUrl}
+                        onChange={(e) => setMatUrl(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                      />
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            აღწერა ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={matDesc} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`mat-desc-${editingMatId || 'new'}-${editLang}`}
+                          value={matDesc[editLang]}
+                          onChange={(html) =>
+                            setMatDesc((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`მოკლე აღწერა (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.materialDesc}
+                          minHeightClass="min-h-[110px]"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                      >
+                        {editingMatId ? t.saveChangesBtn : 'მასალის დამატება'}
+                      </button>
+                    </form>
+
+                    {materialsInDb.map((m) => (
+                      <div
+                        key={m.id}
+                        className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-3 flex items-center justify-between gap-2"
+                      >
+                        <span className="text-sm font-medium text-[#1C1917] truncate">
+                          {m.format} · {m.titleKa}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={t.editBtn}
+                            onClick={() => {
+                              setEditingMatId(m.id);
+                              setMatTitle({
+                                ka: m.titleKa || '',
+                                es: m.titleEs || '',
+                                eu: m.titleEu || '',
+                              });
+                              setMatDesc({
+                                ka: m.descriptionKa || '',
+                                es: m.descriptionEs || '',
+                                eu: m.descriptionEu || '',
+                              });
+                              setMatSubject(m.subject);
+                              setMatFormat(m.format);
+                              setMatAge(m.ageGroup);
+                              setMatUrl(m.resourceUrl);
+                            }}
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              adminDeleteDoc('eMaterials', m.id)
+                                .then(() => onSuccess('მასალა წაიშალა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: Student Registrations */}
+              {activeTab === 'registrations' && (
+                <div className="space-y-4">
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1C1917]">
+                        მოსწავლეთა მიღების სტატუსი:{' '}
+                        <span className={settings.registrationOpen ? 'text-emerald-700' : 'text-[#8B1E24]'}>
+                          {settings.registrationOpen ? 'ჩართულია (ღიაა)' : 'გამორთულია (დახურულია)'}
+                        </span>
+                      </p>
+                      <p className="text-xs text-[#57534E]">
+                        წლიური რეგისტრაციის ჩართვა/გამორთვა შეგიძლიათ „პარამეტრები და ტექსტები“ განყოფილებიდან.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="min-h-[40px] px-4 py-2 text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg cursor-pointer"
+                    >
+                      {t.adminTabSettings}
+                    </button>
+                  </div>
+
+                  <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                    მოსწავლეთა რეგისტრაციის განაცხადები ({registrations.length})
+                  </h3>
+                  {registrations.length === 0 ? (
+                    <div className="bg-white border border-[#E5DDD0] rounded-xl p-6 text-sm text-[#57534E]">
+                      რეგისტრაციის განაცხადები ჯერ არ არის.
+                    </div>
+                  ) : (
+                    registrations.map((reg) => (
+                      <div
+                        key={reg.id}
+                        className="bg-white border border-[#E5DDD0] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-xs text-[#57534E]">
+                            <span className="font-semibold text-[#8B1E24]">სტატუსი: {reg.status}</span>
+                            <span>·</span>
+                            <span className="tabular-nums">ასაკი: {reg.age} წელი</span>
+                            <span>·</span>
+                            <span>დონე: {reg.georgianLevel}</span>
+                          </div>
+                          <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                            {reg.studentName}
+                          </h4>
+                          <p className="text-xs text-[#57534E]">
+                            მშობელი: {reg.parentName} · {reg.phone} · {reg.email}
+                          </p>
+                          {reg.notes && <p className="text-xs text-[#57534E] italic">„{reg.notes}“</p>}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRegistrationStatus(reg.id, 'reviewed')
+                                .then(() => onSuccess('სტატუსი განახლდა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-[#F3EDE2] text-[#1C1917] rounded-lg cursor-pointer"
+                          >
+                            განხილულია
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRegistrationStatus(reg.id, 'enrolled')
+                                .then(() => onSuccess('მოსწავლე ჩაირიცხა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 text-xs font-medium bg-emerald-700 text-white rounded-lg cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>ჩარიცხულია</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              adminDeleteDoc('studentRegistrations', reg.id)
+                                .then(() => onSuccess('განაცხადი წაიშალა'))
+                                .catch((e) => onError(String(e)))
+                            }
+                            className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* TAB 5: Gallery, Partners & Contact Messages */}
+              {activeTab === 'community' && (
+                <div className="space-y-8">
+                  <div>
+                    <h4 className="font-display text-base font-semibold text-[#1C1917] mb-3">
+                      საკონტაქტო წერილები ({messages.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {messages.map((m) => (
+                        <div
+                          key={m.id}
+                          className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="text-xs text-[#57534E]">
+                              <span className="font-semibold text-[#8B1E24]">{m.status}</span> ·{' '}
+                              {m.senderName} ({m.email}) {m.phone ? `· ${m.phone}` : ''}
+                            </div>
+                            <p className="text-sm font-semibold text-[#1C1917]">{m.subject}</p>
+                            <p className="text-xs text-[#57534E] mt-1">{m.message}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateContactMessageStatus(m.id, 'read')
+                                  .then(() => onSuccess('წერილი მონიშნულია წაკითხულად'))
+                                  .catch((e) => onError(String(e)))
+                              }
+                              className="min-h-[38px] px-3 py-1.5 text-xs bg-[#F3EDE2] rounded-lg cursor-pointer"
+                            >
+                              წაკითხულია
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminDeleteDoc('contactMessages', m.id)
+                                  .then(() => onSuccess('წერილი წაიშალა'))
+                                  .catch((e) => onError(String(e)))
+                              }
+                              className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-6 border-t border-[#E5DDD0]">
+                    {/* Gallery Management */}
+                    <div className="space-y-4">
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const resolvedTitleKa =
+                            galTitle.ka.trim() || galTitle.es.trim() || galTitle.eu.trim();
+                          if (!resolvedTitleKa) {
+                            onError(t.validationRequired);
+                            return;
+                          }
+                          try {
+                            if (editingGalleryId) {
+                              await adminUpdateGalleryItem(editingGalleryId, {
+                                titleKa: resolvedTitleKa,
+                                titleEs: galTitle.es,
+                                titleEu: galTitle.eu,
+                                category: galCat,
+                                dateLabel: galDate,
+                                imageUrl: galUrl,
+                              });
+                              onSuccess('ფოტო განახლდა');
+                            } else {
+                              await adminCreateGalleryItem({
+                                titleKa: resolvedTitleKa,
+                                titleEs: galTitle.es,
+                                titleEu: galTitle.eu,
+                                category: galCat,
+                                dateLabel: galDate,
+                                imageUrl: galUrl,
+                                isPublished: true,
+                              });
+                              onSuccess('ფოტო დაემატა გალერეას');
+                            }
+                            resetGalleryForm();
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Error');
+                          }
+                        }}
+                        className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                            {editingGalleryId
+                              ? 'ფოტოს რედაქტირება'
+                              : `ფოტოგალერეის შევსება (${galleryInDb.length})`}
+                          </h4>
+                          {editingGalleryId && (
+                            <button
+                              type="button"
+                              onClick={resetGalleryForm}
+                              className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                            >
+                              {t.cancelBtn}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-[#57534E]">
+                              ფოტოს აღწერა ({LANG_LABEL[editLang]}) *
+                            </span>
+                            <LangDots values={galTitle} activeLang={editLang} />
+                          </div>
+                          <input
+                            type="text"
+                            required={!hasAnyValue(galTitle)}
+                            maxLength={MAX_LENGTHS.title}
+                            placeholder={`ფოტოს სათაური (${editLang.toUpperCase()})`}
+                            value={galTitle[editLang]}
+                            onChange={(e) =>
+                              setGalTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={galCat}
+                            onChange={(e) => setGalCat(e.target.value as GalleryItem['category'])}
+                            className="px-3 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          >
+                            <option value="school">სასწავლო პროცესი</option>
+                            <option value="events">ღონისძიებები</option>
+                            <option value="library">ბიბლიოთეკა</option>
+                            <option value="community">თემი</option>
+                          </select>
+                          <input
+                            type="text"
+                            required
+                            maxLength={MAX_LENGTHS.shortDate}
+                            placeholder="თარიღი *"
+                            value={galDate}
+                            onChange={(e) => setGalDate(e.target.value)}
+                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.url}
+                          placeholder="სურათის URL *"
+                          value={galUrl}
+                          onChange={(e) => setGalUrl(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                        <button
+                          type="submit"
+                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                        >
+                          {editingGalleryId ? t.saveChangesBtn : 'ფოტოს დამატება'}
+                        </button>
+                      </form>
+
+                      {galleryInDb.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-xs font-medium text-[#1C1917] truncate">
+                            {item.titleKa} ({item.dateLabel})
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={t.editBtn}
+                              onClick={() => {
+                                setEditingGalleryId(item.id);
+                                setGalTitle({
+                                  ka: item.titleKa || '',
+                                  es: item.titleEs || '',
+                                  eu: item.titleEu || '',
+                                });
+                                setGalCat(item.category);
+                                setGalDate(item.dateLabel);
+                                setGalUrl(item.imageUrl);
+                              }}
+                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminDeleteDoc('galleryItems', item.id)
+                                  .then(() => onSuccess('ფოტო წაიშალა'))
+                                  .catch((e) => onError(String(e)))
+                              }
+                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Partners Management */}
+                    <div className="space-y-4">
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const resolvedNameKa =
+                            partnerName.ka.trim() || partnerName.es.trim() || partnerName.eu.trim();
+                          const resolvedDescKa =
+                            partnerDesc.ka.trim() || partnerDesc.es.trim() || partnerDesc.eu.trim();
+                          if (!resolvedNameKa || !resolvedDescKa) {
+                            onError(t.validationRequired);
+                            return;
+                          }
+                          try {
+                            if (editingPartnerId) {
+                              await adminUpdatePartner(editingPartnerId, {
+                                nameKa: resolvedNameKa,
+                                nameEs: partnerName.es,
+                                nameEu: partnerName.eu,
+                                descriptionKa: resolvedDescKa,
+                                descriptionEs: partnerDesc.es,
+                                descriptionEu: partnerDesc.eu,
+                                category: partnerCategory,
+                                websiteUrl: partnerUrl,
+                              });
+                              onSuccess('პარტნიორი განახლდა');
+                            } else {
+                              await adminCreatePartner({
+                                nameKa: resolvedNameKa,
+                                nameEs: partnerName.es,
+                                nameEu: partnerName.eu,
+                                descriptionKa: resolvedDescKa,
+                                descriptionEs: partnerDesc.es,
+                                descriptionEu: partnerDesc.eu,
+                                category: partnerCategory,
+                                websiteUrl: partnerUrl,
+                                isPublished: true,
+                              });
+                              onSuccess('პარტნიორი დაემატა');
+                            }
+                            resetPartnerForm();
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Error');
+                          }
+                        }}
+                        className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                            {editingPartnerId
+                              ? 'პარტნიორის რედაქტირება'
+                              : `პარტნიორის დამატება (${partnersInDb.length})`}
+                          </h4>
+                          {editingPartnerId && (
+                            <button
+                              type="button"
+                              onClick={resetPartnerForm}
+                              className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                            >
+                              {t.cancelBtn}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-[#57534E]">
+                              ორგანიზაციის სახელი ({LANG_LABEL[editLang]}) *
+                            </span>
+                            <LangDots values={partnerName} activeLang={editLang} />
+                          </div>
+                          <input
+                            type="text"
+                            required={!hasAnyValue(partnerName)}
+                            maxLength={MAX_LENGTHS.title}
+                            placeholder={`სახელი (${editLang.toUpperCase()})`}
+                            value={partnerName[editLang]}
+                            onChange={(e) =>
+                              setPartnerName((prev) => ({ ...prev, [editLang]: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            maxLength={MAX_LENGTHS.category}
+                            placeholder="კატეგორია *"
+                            value={partnerCategory}
+                            onChange={(e) => setPartnerCategory(e.target.value)}
+                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                          <input
+                            type="url"
+                            maxLength={MAX_LENGTHS.websiteUrl}
+                            placeholder="ვებგვერდი (არასავალდებულო)"
+                            value={partnerUrl}
+                            onChange={(e) => setPartnerUrl(e.target.value)}
+                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-[#57534E]">
+                              აღწერა ({LANG_LABEL[editLang]}) *
+                            </span>
+                            <LangDots values={partnerDesc} activeLang={editLang} />
+                          </div>
+                          <RichTextEditor
+                            uiLang={lang}
+                            editorKey={`partner-desc-${editingPartnerId || 'new'}-${editLang}`}
+                            value={partnerDesc[editLang]}
+                            onChange={(html) =>
+                              setPartnerDesc((prev) => ({ ...prev, [editLang]: html }))
+                            }
+                            placeholder={`პარტნიორის აღწერა (${editLang.toUpperCase()})`}
+                            maxLength={MAX_LENGTHS.shortDesc}
+                            minHeightClass="min-h-[110px]"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                        >
+                          {editingPartnerId ? t.saveChangesBtn : 'პარტნიორის შენახვა'}
+                        </button>
+                      </form>
+
+                      {partnersInDb.map((p) => (
+                        <div
+                          key={p.id}
+                          className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-xs font-medium text-[#1C1917] truncate">{p.nameKa}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={t.editBtn}
+                              onClick={() => {
+                                setEditingPartnerId(p.id);
+                                setPartnerName({
+                                  ka: p.nameKa || '',
+                                  es: p.nameEs || '',
+                                  eu: p.nameEu || '',
+                                });
+                                setPartnerDesc({
+                                  ka: p.descriptionKa || '',
+                                  es: p.descriptionEs || '',
+                                  eu: p.descriptionEu || '',
+                                });
+                                setPartnerCategory(p.category);
+                                setPartnerUrl(p.websiteUrl || '');
+                              }}
+                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminDeleteDoc('partners', p.id)
+                                  .then(() => onSuccess('პარტნიორი წაიშალა'))
+                                  .catch((e) => onError(String(e)))
+                              }
+                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 6: School Settings, Annual Registration Toggle & Site Texts */}
+              {activeTab === 'settings' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSavingSettings(true);
+                    try {
+                      await adminSaveSchoolSettings(settingsDraft);
+                      onSuccess('სკოლის პარამეტრები და ტექსტები შენახულია');
+                    } catch (err) {
+                      onError(err instanceof Error ? err.message : 'Error saving settings');
+                    } finally {
+                      setSavingSettings(false);
+                    }
+                  }}
+                  className="space-y-6"
+                >
+                  {/* Annual Student Registration Switch */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                          მოსწავლეთა წლიური რეგისტრაციის ჩართვა / გამორთვა
+                        </h3>
+                        <p className="text-xs text-[#57534E] mt-1">
+                          როდესაც გამორთულია, საიტზე რეგისტრაციის ფორმა იმალება და მშობლებს უჩვენებს დახურვის შეტყობინებას (დაცულია Firestore წესებითაც).
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.registrationOpen}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              registrationOpen: e.target.checked,
+                            }))
+                          }
+                          className="w-4 h-4 accent-[#8B1E24]"
+                        />
+                        <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                          {settingsDraft.registrationOpen
+                            ? 'რეგისტრაცია ჩართულია'
+                            : 'რეგისტრაცია გამორთულია'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          დახურული რეგისტრაციის შეტყობინება ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots
+                          values={getSettingLocMap('registrationNotice')}
+                          activeLang={editLang}
+                        />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`settings-reg-notice-${editLang}`}
+                        value={getSettingLoc('registrationNotice')}
+                        onChange={(html) => setSettingLoc('registrationNotice', html)}
+                        placeholder={t.registrationClosedDefaultMsg}
+                        maxLength={MAX_LENGTHS.registrationNotice}
+                        minHeightClass="min-h-[100px]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Editable Site Copy (Controlled by Toolbar editLang) */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                        მთავარი გვერდის ტექსტები ({LANG_LABEL[editLang]})
+                      </h3>
+                      <span className="text-xs text-[#57534E]">
+                        ცარიელი ველი იყენებს სტანდარტულ თარგმანს
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            მთავარი სათაური ({editLang.toUpperCase()})
+                          </label>
+                          <LangDots values={getSettingLocMap('heroTitle')} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={200}
+                          placeholder={t.heroTitle}
+                          value={getSettingLoc('heroTitle')}
+                          onChange={(e) => setSettingLoc('heroTitle', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            გრაფიკი ({editLang.toUpperCase()})
+                          </label>
+                          <LangDots values={getSettingLocMap('schedule')} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          placeholder={t.heroScheduleLabel}
+                          value={getSettingLoc('schedule')}
+                          onChange={(e) => setSettingLoc('schedule', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          მთავარი გვერდის ქვესათაური / აღწერა ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots values={getSettingLocMap('heroSubtitle')} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`settings-hero-sub-${editLang}`}
+                        value={getSettingLoc('heroSubtitle')}
+                        onChange={(html) => setSettingLoc('heroSubtitle', html)}
+                        placeholder={t.heroSubtitle}
+                        maxLength={MAX_LENGTHS.heroSubtitle}
+                        minHeightClass="min-h-[120px]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          სასწავლო პროგრამის შესავალი ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots values={getSettingLocMap('programLead')} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`settings-prog-lead-${editLang}`}
+                        value={getSettingLoc('programLead')}
+                        onChange={(html) => setSettingLoc('programLead', html)}
+                        placeholder={t.programSectionLead}
+                        maxLength={MAX_LENGTHS.programLead}
+                        minHeightClass="min-h-[110px]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* SEO & Google Analytics 4 */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                          SEO ოპტიმიზაცია და Google Analytics (GA4)
+                        </h3>
+                        <p className="text-xs text-[#57534E] mt-1">
+                          საძიებო სისტემებისთვის (Google) განკუთვნილი აღწერა და ვიზიტორების ანალიტიკა.
+                        </p>
+                      </div>
+                      {(() => {
+                        const rawGa = (settingsDraft.gaMeasurementId || '').trim();
+                        const validGa = isValidGaMeasurementId(rawGa);
+                        if (!rawGa) {
+                          return (
+                            <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#F3EDE2] text-[#57534E]">
+                              GA4 არ არის მითითებული
+                            </span>
+                          );
+                        }
+                        return validGa ? (
+                          <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            GA4 ჩართულია
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 text-[#8B1E24] border border-red-200">
+                            ფორმატი: G-XXXXXXXXXX
+                          </span>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                      <div className="md:col-span-5 space-y-1.5">
+                        <label
+                          htmlFor="ga-measurement-id-input"
+                          className="block text-xs font-medium text-[#57534E]"
+                        >
+                          Google Analytics 4 Measurement ID
+                        </label>
+                        <input
+                          id="ga-measurement-id-input"
+                          type="text"
+                          maxLength={MAX_LENGTHS.gaId}
+                          placeholder="G-XXXXXXXXXX"
+                          value={settingsDraft.gaMeasurementId || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              gaMeasurementId: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                        <p className="text-[11px] text-[#57534E] leading-relaxed">
+                          Google Analytics → Admin → Data Streams → Web → Measurement ID (მაგ. G-AB12CD34EF). ადმინ-პანელის ვიზიტები სტატისტიკაში არ აღირიცხება.
+                        </p>
+                      </div>
+
+                      <div className="md:col-span-7 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="seo-description-input"
+                            className="text-xs font-medium text-[#57534E]"
+                          >
+                            SEO Meta აღწერა ({LANG_LABEL[editLang]})
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] tabular-nums text-[#57534E]">
+                              {getSettingLoc('seoDescription').length}/160
+                            </span>
+                            <LangDots
+                              values={getSettingLocMap('seoDescription')}
+                              activeLang={editLang}
+                            />
+                          </div>
+                        </div>
+                        <textarea
+                          id="seo-description-input"
+                          rows={3}
+                          maxLength={MAX_LENGTHS.seoDesc}
+                          placeholder="მოკლე აღწერა Google-ის ძიების შედეგებისა და სოციალური ბმულებისთვის (ცარიელი = სტანდარტული)"
+                          value={getSettingLoc('seoDescription')}
+                          onChange={(e) => setSettingLoc('seoDescription', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contact Info & Social Links */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
+                    <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                      საკონტაქტო ინფორმაცია და სოციალური ქსელები
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#57534E] mb-1">
+                          მისამართი
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={200}
+                          value={settingsDraft.address || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({ ...prev, address: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#57534E] mb-1">
+                          ტელეფონი
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={settingsDraft.phone || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({ ...prev, phone: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#57534E] mb-1">
+                          ელ. ფოსტა
+                        </label>
+                        <input
+                          type="email"
+                          maxLength={120}
+                          value={settingsDraft.email || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({ ...prev, email: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#57534E] mb-1">
+                          Facebook URL
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={300}
+                          value={settingsDraft.facebookUrl || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({ ...prev, facebookUrl: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#57534E] mb-1">
+                          YouTube URL
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={300}
+                          value={settingsDraft.youtubeUrl || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({ ...prev, youtubeUrl: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingSettings}
+                      className="min-h-[44px] px-6 py-3 text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                    >
+                      {savingSettings ? t.loadingText : t.saveChangesBtn}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

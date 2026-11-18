@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized teacher or school administrator account",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "teacher"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Georgian children's book or literature item in the school library",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ageGroup": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "descriptionKa": { "type": "string", "maxLength": 2500 },
+        "descriptionEs": { "type": "string", "maxLength": 2500 },
+        "descriptionEu": { "type": "string", "maxLength": 2500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "totalCopies": { "type": "integer" },
+        "availableCopies": { "type": "integer" },
+        "status": { "type": "string", "enum": ["available", "reserved", "borrowed"] },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "author", "ageGroup", "category", "totalCopies", "availableCopies", "status", "isPublished", "createdAt", "updatedAt"]
+    },
+    "BookReservation": {
+      "title": "BookReservation",
+      "description": "Parent or student request to borrow a library book",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "parentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactPhone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "pickupDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "borrowed", "returned", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "parentName", "studentName", "contactPhone", "contactEmail", "pickupDate", "status", "createdAt", "updatedAt"]
+    },
+    "StudentRegistration": {
+      "title": "StudentRegistration",
+      "description": "Enrollment application for a Sunday school student",
+      "type": "object",
+      "properties": {
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "age": { "type": "integer" },
+        "georgianLevel": { "type": "string", "enum": ["beginner", "intermediate", "fluent"] },
+        "parentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "consent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["new", "reviewed", "enrolled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "age", "georgianLevel", "parentName", "phone", "email", "consent", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolEvent": {
+      "title": "SchoolEvent",
+      "description": "Upcoming event or completed school project",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "descriptionKa": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "descriptionEs": { "type": "string", "maxLength": 4000 },
+        "descriptionEu": { "type": "string", "maxLength": 4000 },
+        "eventType": { "type": "string", "enum": ["upcoming", "completed"] },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "descriptionKa", "eventType", "dateLabel", "location", "isPublished", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "School news and cultural blog article",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "titleEs": { "type": "string", "maxLength": 180 },
+        "titleEu": { "type": "string", "maxLength": 180 },
+        "excerptKa": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "excerptEs": { "type": "string", "maxLength": 1000 },
+        "excerptEu": { "type": "string", "maxLength": 1000 },
+        "contentKa": { "type": "string", "minLength": 1, "maxLength": 15000 },
+        "contentEs": { "type": "string", "maxLength": 15000 },
+        "contentEu": { "type": "string", "maxLength": 15000 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "publishedDate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "excerptKa", "contentKa", "author", "publishedDate", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ElectronicMaterial": {
+      "title": "ElectronicMaterial",
+      "description": "Digital learning resource such as PDF, worksheet, audio, or video",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "descriptionKa": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "descriptionEs": { "type": "string", "maxLength": 2000 },
+        "descriptionEu": { "type": "string", "maxLength": 2000 },
+        "subject": { "type": "string", "enum": ["language", "history", "geography", "culture"] },
+        "format": { "type": "string", "enum": ["PDF", "Video", "Audio", "Worksheet"] },
+        "ageGroup": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "resourceUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "descriptionKa", "subject", "format", "ageGroup", "resourceUrl", "isPublished", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Photo gallery item from school and community activities",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["school", "events", "library", "community"] },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "category", "dateLabel", "imageUrl", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Partner": {
+      "title": "Partner",
+      "description": "Partner organization supporting the Georgian Sunday school",
+      "type": "object",
+      "properties": {
+        "nameKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameEs": { "type": "string", "maxLength": 160 },
+        "nameEu": { "type": "string", "maxLength": 160 },
+        "descriptionKa": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "descriptionEs": { "type": "string", "maxLength": 1500 },
+        "descriptionEu": { "type": "string", "maxLength": 1500 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameKa", "descriptionKa", "category", "isPublished", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public inquiry message sent via the contact form",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["unread", "read", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderName", "email", "subject", "message", "status", "createdAt"]
+    },
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Dynamic school settings including annual registration toggle and editable site copy",
+      "type": "object",
+      "properties": {
+        "registrationOpen": { "type": "boolean" },
+        "registrationNoticeKa": { "type": "string", "maxLength": 1500 },
+        "registrationNoticeEs": { "type": "string", "maxLength": 1500 },
+        "registrationNoticeEu": { "type": "string", "maxLength": 1500 },
+        "heroTitleKa": { "type": "string", "maxLength": 200 },
+        "heroTitleEs": { "type": "string", "maxLength": 200 },
+        "heroTitleEu": { "type": "string", "maxLength": 200 },
+        "heroSubtitleKa": { "type": "string", "maxLength": 2000 },
+        "heroSubtitleEs": { "type": "string", "maxLength": 2000 },
+        "heroSubtitleEu": { "type": "string", "maxLength": 2000 },
+        "programLeadKa": { "type": "string", "maxLength": 1500 },
+        "programLeadEs": { "type": "string", "maxLength": 1500 },
+        "programLeadEu": { "type": "string", "maxLength": 1500 },
+        "scheduleKa": { "type": "string", "maxLength": 120 },
+        "scheduleEs": { "type": "string", "maxLength": 120 },
+        "scheduleEu": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "youtubeUrl": { "type": "string", "maxLength": 300 },
+        "gaMeasurementId": { "type": "string", "maxLength": 32, "pattern": "^$|^G-[A-Z0-9]{4,20}$" },
+        "seoDescriptionKa": { "type": "string", "maxLength": 320 },
+        "seoDescriptionEs": { "type": "string", "maxLength": 320 },
+        "seoDescriptionEu": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationOpen", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized teachers and administrators"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "School settings and editable site copy"
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "School library book catalog"
+    },
+    "/bookReservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/BookReservation" },
+      "description": "Book borrowing requests submitted by parents and students"
+    },
+    "/studentRegistrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/StudentRegistration" },
+      "description": "Student enrollment applications"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/SchoolEvent" },
+      "description": "Upcoming school events and completed cultural projects"
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "School news and blog articles"
+    },
+    "/eMaterials/{materialId}": {
+      "schema": { "$ref": "#/entities/ElectronicMaterial" },
+      "description": "Digital learning materials and worksheets"
+    },
+    "/galleryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Photo gallery archive"
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/Partner" },
+      "description": "School and community partners"
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Messages from the public contact form"
+    }
+  }
+}

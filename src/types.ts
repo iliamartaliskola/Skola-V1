@@ -1,0 +1,220 @@
+export type Language = 'ka' | 'es' | 'eu';
+
+export const MAX_LENGTHS = {
+  id: 128,
+  title: 160,
+  blogTitle: 180,
+  author: 100,
+  name: 120,
+  email: 120,
+  phone: 40,
+  ageGroup: 40,
+  category: 60,
+  dateLabel: 60,
+  shortDate: 40,
+  pickupDate: 30,
+  location: 120,
+  excerpt: 1000,
+  shortDesc: 1500,
+  materialDesc: 2000,
+  bookDesc: 2500,
+  eventDesc: 4000,
+  blogContent: 15000,
+  notes: 500,
+  regNotes: 600,
+  subject: 150,
+  message: 1500,
+  url: 500,
+  websiteUrl: 300,
+  heroSubtitle: 2000,
+  programLead: 1500,
+  registrationNotice: 1500,
+  seoDesc: 320,
+  gaId: 32,
+} as const;
+
+export interface Book {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  author: string;
+  ageGroup: string;
+  category: string;
+  descriptionKa?: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  imageUrl?: string;
+  totalCopies: number;
+  availableCopies: number;
+  status: 'available' | 'reserved' | 'borrowed';
+  isPublished: boolean;
+  isSeedOnly?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface BookReservation {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  parentName: string;
+  studentName: string;
+  contactPhone: string;
+  contactEmail: string;
+  pickupDate: string;
+  notes?: string;
+  status: 'pending' | 'approved' | 'borrowed' | 'returned' | 'cancelled';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentRegistration {
+  id: string;
+  studentName: string;
+  age: number;
+  georgianLevel: 'beginner' | 'intermediate' | 'fluent';
+  parentName: string;
+  phone: string;
+  email: string;
+  notes?: string;
+  consent: boolean;
+  status: 'new' | 'reviewed' | 'enrolled';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SchoolEvent {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  descriptionKa: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  eventType: 'upcoming' | 'completed';
+  dateLabel: string;
+  location: string;
+  imageUrl?: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface BlogPost {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  excerptKa: string;
+  excerptEs?: string;
+  excerptEu?: string;
+  contentKa: string;
+  contentEs?: string;
+  contentEu?: string;
+  author: string;
+  publishedDate: string;
+  imageUrl?: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ElectronicMaterial {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  descriptionKa: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  subject: 'language' | 'history' | 'geography' | 'culture';
+  format: 'PDF' | 'Video' | 'Audio' | 'Worksheet';
+  ageGroup: string;
+  resourceUrl: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface GalleryItem {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  category: 'school' | 'events' | 'library' | 'community';
+  dateLabel: string;
+  imageUrl: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Partner {
+  id: string;
+  nameKa: string;
+  nameEs?: string;
+  nameEu?: string;
+  descriptionKa: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  websiteUrl?: string;
+  category: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ContactMessage {
+  id: string;
+  senderName: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  message: string;
+  status: 'unread' | 'read' | 'archived';
+  createdAt?: unknown;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'teacher';
+  createdAt?: unknown;
+}
+
+export interface SchoolSettings {
+  registrationOpen: boolean;
+  registrationNoticeKa?: string;
+  registrationNoticeEs?: string;
+  registrationNoticeEu?: string;
+  heroTitleKa?: string;
+  heroTitleEs?: string;
+  heroTitleEu?: string;
+  heroSubtitleKa?: string;
+  heroSubtitleEs?: string;
+  heroSubtitleEu?: string;
+  programLeadKa?: string;
+  programLeadEs?: string;
+  programLeadEu?: string;
+  scheduleKa?: string;
+  scheduleEs?: string;
+  scheduleEu?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  facebookUrl?: string;
+  youtubeUrl?: string;
+  gaMeasurementId?: string;
+  seoDescriptionKa?: string;
+  seoDescriptionEs?: string;
+  seoDescriptionEu?: string;
+  updatedAt?: unknown;
+}
+
+export interface ToastNotice {
+  id: string;
+  type: 'success' | 'error' | 'info';
+  message: string;
+}

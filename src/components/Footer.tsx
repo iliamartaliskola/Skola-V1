@@ -1,0 +1,97 @@
+import React from 'react';
+import { IMAGES } from '../data/initialContent';
+import { TRANSLATIONS } from '../locales';
+import { Language, SchoolSettings } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface FooterProps {
+  lang: Language;
+  settings: SchoolSettings;
+  onNavigate: (sectionId: string) => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) => {
+  const t = TRANSLATIONS[lang];
+  const facebookUrl = settings.facebookUrl || 'https://www.facebook.com/ilia.martali.skola';
+  const youtubeUrl = settings.youtubeUrl || 'https://www.youtube.com/@iliamartaliskola';
+  const addressDisplay = settings.address || t.addressValue;
+  const phoneDisplay = settings.phone || t.phoneValue;
+
+  return (
+    <footer className="bg-[#F4EFE6] py-12 border-t border-[#E5DDD0]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-[#E5DDD0]">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-[#1C1917] p-1 border border-[#C58B17]/70 shrink-0">
+              <img
+                src={IMAGES.schoolCrest}
+                alt={t.brandShort}
+                className="w-full h-full object-contain"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div>
+              <p className="font-display text-base font-semibold text-[#1C1917]">{t.brandShort}</p>
+              <p className="text-xs text-[#57534E]">{t.footerTech}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs font-medium text-[#57534E]">
+            <button
+              type="button"
+              onClick={() => onNavigate('school-program')}
+              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            >
+              {t.navSchool}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('events-projects')}
+              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            >
+              {t.navProjects}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('library-materials')}
+              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            >
+              {t.navLibrary}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('gallery-blog')}
+              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            >
+              {t.navGalleryBlog}
+            </button>
+            <a
+              href={facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#8B1E24] font-semibold py-1"
+            >
+              Facebook
+            </a>
+            <a
+              href={youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#8B1E24] font-semibold py-1"
+            >
+              YouTube
+            </a>
+            <PWAInstallButton lang={lang} variant="compact" />
+          </div>
+        </div>
+
+        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#57534E]">
+          <p>{t.footerRights}</p>
+          <p className="tabular-nums">
+            {addressDisplay} · {phoneDisplay}
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+};

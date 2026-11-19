@@ -8,9 +8,10 @@ interface HeaderProps {
   lang: Language;
   registrationOpen: boolean;
   onNavigate: (sectionId: string) => void;
+  onGoHome?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNavigate }) => {
+export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNavigate, onGoHome }) => {
   const t = TRANSLATIONS[lang];
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -34,10 +35,15 @@ export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNaviga
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
-          href="#top"
+          href="/"
           onClick={(e) => {
             e.preventDefault();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setMobileMenuOpen(false);
+            if (onGoHome) {
+              onGoHome();
+            } else {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
           }}
           className="font-display text-base sm:text-xl font-semibold tracking-tight text-[#1C1917] hover:text-[#8B1E24] transition-colors whitespace-nowrap shrink-0"
         >

@@ -77,13 +77,13 @@ export const BookReservationModal: React.FC<BookReservationModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reserve-modal-title"
     >
-      <div className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="p-6 border-b border-[#E5DDD0] flex items-start justify-between gap-4 bg-white">
+      <div className="bg-[#FBF9F5] sm:border sm:border-[#E5DDD0] rounded-none sm:rounded-2xl max-w-lg w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col overflow-hidden shadow-xl">
+        <div className="p-4 sm:p-6 border-b border-[#E5DDD0] flex items-start justify-between gap-4 bg-white shrink-0">
           <div>
             <p className="text-xs font-semibold text-[#8B1E24] mb-1 inline-flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
@@ -98,13 +98,13 @@ export const BookReservationModal: React.FC<BookReservationModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] hover:text-[#1C1917] transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] hover:text-[#1C1917] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 flex-1 overflow-y-auto">
           <div className="bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg px-4 py-3">
             <div className="text-xs text-[#57534E]">{book.author}</div>
             <div className="font-display font-semibold text-base text-[#1C1917]">{bookTitle}</div>

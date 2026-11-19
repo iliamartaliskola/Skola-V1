@@ -425,6 +425,41 @@ export async function seedInitialContentToFirestore(): Promise<number> {
   return count;
 }
 
+export async function seedInitialPartnersToFirestore(): Promise<number> {
+  const existingPartners = await getDocs(collection(db, 'partners'));
+  const existingIds = new Set(existingPartners.docs.map((d) => d.id));
+  const batch = writeBatch(db);
+  let count = 0;
+
+  for (const partner of INITIAL_PARTNERS) {
+    if (!existingIds.has(partner.id)) {
+      batch.set(doc(db, 'partners', partner.id), {
+        nameKa: partner.nameKa,
+        nameEs: partner.nameEs || '',
+        nameEu: partner.nameEu || '',
+        descriptionKa: partner.descriptionKa,
+        descriptionEs: partner.descriptionEs || '',
+        descriptionEu: partner.descriptionEu || '',
+        websiteUrl: partner.websiteUrl || '',
+        category: partner.category,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      count++;
+    }
+  }
+
+  if (count > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'partners_seed');
+    }
+  }
+  return count;
+}
+
 export async function updateReservationStatus(
   reservation: BookReservation,
   nextStatus: BookReservation['status'],
@@ -525,9 +560,9 @@ export async function adminCreateEvent(event: Omit<SchoolEvent, 'id' | 'createdA
       titleKa: event.titleKa.trim().slice(0, 160),
       titleEs: (event.titleEs || '').trim().slice(0, 160),
       titleEu: (event.titleEu || '').trim().slice(0, 160),
-      descriptionKa: event.descriptionKa.trim().slice(0, 4000),
-      descriptionEs: (event.descriptionEs || '').trim().slice(0, 4000),
-      descriptionEu: (event.descriptionEu || '').trim().slice(0, 4000),
+      descriptionKa: event.descriptionKa.trim().slice(0, 15000),
+      descriptionEs: (event.descriptionEs || '').trim().slice(0, 15000),
+      descriptionEu: (event.descriptionEu || '').trim().slice(0, 15000),
       dateLabel: event.dateLabel.trim().slice(0, 60),
       location: event.location.trim().slice(0, 120),
       imageUrl: (event.imageUrl || '').trim().slice(0, 500),
@@ -619,9 +654,9 @@ export async function adminCreatePartner(partner: Omit<Partner, 'id' | 'createdA
       nameKa: partner.nameKa.trim().slice(0, 160),
       nameEs: (partner.nameEs || '').trim().slice(0, 160),
       nameEu: (partner.nameEu || '').trim().slice(0, 160),
-      descriptionKa: partner.descriptionKa.trim().slice(0, 1500),
-      descriptionEs: (partner.descriptionEs || '').trim().slice(0, 1500),
-      descriptionEu: (partner.descriptionEu || '').trim().slice(0, 1500),
+      descriptionKa: partner.descriptionKa.trim().slice(0, 5000),
+      descriptionEs: (partner.descriptionEs || '').trim().slice(0, 5000),
+      descriptionEu: (partner.descriptionEu || '').trim().slice(0, 5000),
       category: partner.category.trim().slice(0, 60),
       websiteUrl: (partner.websiteUrl || '').trim().slice(0, 300),
       isPublished: true,
@@ -652,6 +687,7 @@ export async function adminUpdateBook(
     if (book.totalCopies !== undefined) payload.totalCopies = book.totalCopies;
     if (book.availableCopies !== undefined) payload.availableCopies = book.availableCopies;
     if (book.status !== undefined) payload.status = book.status;
+    if (book.imageUrl !== undefined) payload.imageUrl = book.imageUrl.trim().slice(0, 500);
     await updateDoc(doc(db, 'books', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -668,9 +704,9 @@ export async function adminUpdateEvent(
     if (event.titleKa !== undefined) payload.titleKa = event.titleKa.trim().slice(0, 160);
     if (event.titleEs !== undefined) payload.titleEs = event.titleEs.trim().slice(0, 160);
     if (event.titleEu !== undefined) payload.titleEu = event.titleEu.trim().slice(0, 160);
-    if (event.descriptionKa !== undefined) payload.descriptionKa = event.descriptionKa.trim().slice(0, 4000);
-    if (event.descriptionEs !== undefined) payload.descriptionEs = event.descriptionEs.trim().slice(0, 4000);
-    if (event.descriptionEu !== undefined) payload.descriptionEu = event.descriptionEu.trim().slice(0, 4000);
+    if (event.descriptionKa !== undefined) payload.descriptionKa = event.descriptionKa.trim().slice(0, 15000);
+    if (event.descriptionEs !== undefined) payload.descriptionEs = event.descriptionEs.trim().slice(0, 15000);
+    if (event.descriptionEu !== undefined) payload.descriptionEu = event.descriptionEu.trim().slice(0, 15000);
     if (event.eventType !== undefined) payload.eventType = event.eventType;
     if (event.dateLabel !== undefined) payload.dateLabel = event.dateLabel.trim().slice(0, 60);
     if (event.location !== undefined) payload.location = event.location.trim().slice(0, 120);
@@ -758,9 +794,9 @@ export async function adminUpdatePartner(
     if (partner.nameKa !== undefined) payload.nameKa = partner.nameKa.trim().slice(0, 160);
     if (partner.nameEs !== undefined) payload.nameEs = partner.nameEs.trim().slice(0, 160);
     if (partner.nameEu !== undefined) payload.nameEu = partner.nameEu.trim().slice(0, 160);
-    if (partner.descriptionKa !== undefined) payload.descriptionKa = partner.descriptionKa.trim().slice(0, 1500);
-    if (partner.descriptionEs !== undefined) payload.descriptionEs = partner.descriptionEs.trim().slice(0, 1500);
-    if (partner.descriptionEu !== undefined) payload.descriptionEu = partner.descriptionEu.trim().slice(0, 1500);
+    if (partner.descriptionKa !== undefined) payload.descriptionKa = partner.descriptionKa.trim().slice(0, 5000);
+    if (partner.descriptionEs !== undefined) payload.descriptionEs = partner.descriptionEs.trim().slice(0, 5000);
+    if (partner.descriptionEu !== undefined) payload.descriptionEu = partner.descriptionEu.trim().slice(0, 5000);
     if (partner.category !== undefined) payload.category = partner.category.trim().slice(0, 60);
     if (partner.websiteUrl !== undefined) payload.websiteUrl = partner.websiteUrl.trim().slice(0, 300);
     await updateDoc(doc(db, 'partners', id), payload);

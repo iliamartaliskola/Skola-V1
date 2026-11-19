@@ -1,9 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { Calendar, CheckCircle2, Clock, ExternalLink, Mail, MapPin, Phone, Youtube } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  Mail,
+  MapPin,
+  Phone,
+  Youtube,
+} from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { submitContactMessage, submitStudentRegistration } from '../services/firestoreService';
 import { Language, MAX_LENGTHS, Partner, SchoolSettings } from '../types';
 import { trackSiteEvent } from '../utils/analytics';
+import { isSafeHref, normalizeLinkUrl } from '../utils/richText';
 import { RichTextContent } from './RichTextContent';
 
 interface PartnersAndFormsSectionProps {
@@ -31,6 +43,46 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
       setActiveForm('contact');
     }
   }, [settings.registrationOpen]);
+
+  const partnersTrackRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updatePartnerScrollState = useCallback(() => {
+    const el = partnersTrackRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = partnersTrackRef.current;
+    if (!el) return;
+    const rafId = window.requestAnimationFrame(updatePartnerScrollState);
+    el.addEventListener('scroll', updatePartnerScrollState, { passive: true });
+    window.addEventListener('resize', updatePartnerScrollState);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updatePartnerScrollState);
+      ro.observe(el);
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener('scroll', updatePartnerScrollState);
+      window.removeEventListener('resize', updatePartnerScrollState);
+      if (ro) ro.disconnect();
+    };
+  }, [partners.length, updatePartnerScrollState]);
+
+  const scrollPartnersBy = (direction: 'left' | 'right') => {
+    const el = partnersTrackRef.current;
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
 
   const addressDisplay = settings.address || t.addressValue;
   const phoneDisplay = settings.phone || t.phoneValue;
@@ -174,41 +226,86 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {partners.map((partner) => {
-              const name = pickLocalized(partner as unknown as Record<string, unknown>, 'name', lang);
-              const desc = pickLocalized(partner as unknown as Record<string, unknown>, 'description', lang);
-              return (
-                <article
-                  key={partner.id}
-                  className="bg-white border border-[#E5DDD0] rounded-xl p-6 flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <p className="text-xs font-medium text-[#C58B17] mb-2">{partner.category}</p>
-                    <h3 className="font-display text-lg font-semibold text-[#1C1917] mb-2">
-                      {name}
-                    </h3>
-                    <RichTextContent
-                      content={desc}
-                      className="text-sm text-[#57534E] leading-relaxed"
-                    />
-                  </div>
-                  {partner.websiteUrl && (
-                    <div className="pt-3 border-t border-[#E5DDD0]">
-                      <a
-                        href={partner.websiteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8B1E24] hover:underline underline-offset-4"
-                      >
-                        <span>{t.visitWebsite}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+          <div className="relative">
+            {canScrollLeft && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none hidden sm:block absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#FBF9F5] to-transparent z-[5]"
+              />
+            )}
+            {canScrollRight && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none hidden sm:block absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#FBF9F5] to-transparent z-[5]"
+              />
+            )}
+
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={() => scrollPartnersBy('left')}
+                aria-label={t.scrollPartnersLeft}
+                className="absolute left-1.5 sm:-left-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/95 hover:bg-white border border-[#E5DDD0] shadow-md text-[#1C1917] hover:text-[#8B1E24] transition-all flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+
+            {canScrollRight && (
+              <button
+                type="button"
+                onClick={() => scrollPartnersBy('right')}
+                aria-label={t.scrollPartnersRight}
+                className="absolute right-1.5 sm:-right-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/95 hover:bg-white border border-[#E5DDD0] shadow-md text-[#1C1917] hover:text-[#8B1E24] transition-all flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
+
+            <div
+              ref={partnersTrackRef}
+              className="flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-2"
+            >
+              {partners.map((partner) => {
+                const name = pickLocalized(partner as unknown as Record<string, unknown>, 'name', lang);
+                const desc = pickLocalized(partner as unknown as Record<string, unknown>, 'description', lang);
+                const rawUrl = (partner.websiteUrl || '').trim();
+                const normalizedUrl = rawUrl ? normalizeLinkUrl(rawUrl) : '';
+                const safeWebsiteUrl =
+                  normalizedUrl && isSafeHref(normalizedUrl) ? normalizedUrl : '';
+
+                return (
+                  <article
+                    key={partner.id}
+                    className="w-[84%] sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start bg-white border border-[#E5DDD0] rounded-xl p-6 flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <p className="text-xs font-medium text-[#C58B17] mb-2">{partner.category}</p>
+                      <h3 className="font-display text-lg font-semibold text-[#1C1917] mb-2">
+                        {name}
+                      </h3>
+                      <RichTextContent
+                        content={desc}
+                        className="text-sm text-[#57534E] leading-relaxed"
+                      />
                     </div>
-                  )}
-                </article>
-              );
-            })}
+                    {safeWebsiteUrl && (
+                      <div className="pt-3 border-t border-[#E5DDD0]">
+                        <a
+                          href={safeWebsiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8B1E24] hover:underline underline-offset-4"
+                        >
+                          <span>{t.visitWebsite}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>

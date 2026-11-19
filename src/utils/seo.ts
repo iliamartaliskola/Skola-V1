@@ -46,16 +46,74 @@ function upsertCanonical(url: string) {
   el.setAttribute('href', url);
 }
 
+const PAGE_SUBTITLES: Record<
+  'library' | 'blog' | 'projects',
+  Record<Language, { title: string; description: string }>
+> = {
+  library: {
+    ka: {
+      title: 'ბიბლიოთეკა და ელ-მასალები',
+      description: 'სკოლის ბიბლიოთეკის ქართული საბავშვო წიგნების სრული კატალოგი და ელექტრონული სასწავლო მასალები.',
+    },
+    es: {
+      title: 'Biblioteca y Materiales Digitales',
+      description: 'Catálogo completo de libros infantiles georgianos y materiales digitales escolares.',
+    },
+    eu: {
+      title: 'Liburutegia eta Material Digitalak',
+      description: 'Georgiar haur liburuen eta eskolako material digitalen katalogo osoa.',
+    },
+  },
+  blog: {
+    ka: {
+      title: 'ბლოგი და სიახლეების არქივი',
+      description: 'ვიტორია-გასტეიზის ილია მართლის საკვირაო სკოლის ყველა სტატია, ღონისძიება და სიახლე.',
+    },
+    es: {
+      title: 'Blog y Archivo de Noticias',
+      description: 'Todos los artículos, crónicas de eventos y noticias de la Escuela Ilia Martali en Vitoria-Gasteiz.',
+    },
+    eu: {
+      title: 'Bloga eta Berrien Artxiboa',
+      description: 'Vitoria-Gasteizko Ilia Martali eskolako artikulu eta berri guztiak.',
+    },
+  },
+  projects: {
+    ka: {
+      title: 'სკოლის პროექტები და ღონისძიებები',
+      description: 'ვიტორია-გასტეიზის ილია მართლის სკოლის დაგეგმილი ღონისძიებები და განხორციელებული პროექტები.',
+    },
+    es: {
+      title: 'Proyectos y Eventos Escolares',
+      description: 'Todos los eventos próximos y proyectos culturales realizados por la Escuela Ilia Martali.',
+    },
+    eu: {
+      title: 'Eskolako Proiektuak eta Ekitaldiak',
+      description: 'Ilia Martali eskolako datozen ekitaldi guztiak eta proiektu kulturalak.',
+    },
+  },
+};
+
 export function syncDocumentSeo(params: {
   lang: Language;
   settings: SchoolSettings;
   selectedPost: BlogPost | null;
+  selectedProject?: SchoolEvent | null;
   adminOpen: boolean;
   events: SchoolEvent[];
+  pageView?: 'home' | 'library' | 'blog' | 'projects';
 }) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
-  const { lang, settings, selectedPost, adminOpen, events } = params;
+  const {
+    lang,
+    settings,
+    selectedPost,
+    selectedProject = null,
+    adminOpen,
+    events,
+    pageView = 'home',
+  } = params;
   const defaults = DEFAULT_SEO[lang];
 
   const customDesc = pickLocalized(
@@ -67,7 +125,9 @@ export function syncDocumentSeo(params: {
   const baseUrl = `${window.location.origin}/`;
   const canonicalUrl = selectedPost
     ? `${window.location.origin}/?post=${encodeURIComponent(selectedPost.id)}`
-    : `${window.location.origin}${window.location.pathname === '/mmartveli' ? '/' : window.location.pathname}`;
+    : selectedProject
+      ? `${window.location.origin}/?project=${encodeURIComponent(selectedProject.id)}`
+      : `${window.location.origin}${window.location.pathname === '/mmartveli' ? '/' : window.location.pathname}`;
 
   let pageTitle = defaults.title;
   let pageDesc = customDesc || defaults.description;
@@ -95,6 +155,31 @@ export function syncDocumentSeo(params: {
         : `${window.location.origin}${selectedPost.imageUrl}`;
     }
     ogType = 'article';
+  } else if (selectedProject) {
+    const projectTitle = pickLocalized(
+      selectedProject as unknown as Record<string, unknown>,
+      'title',
+      lang,
+    );
+    const projectDesc = stripHtml(
+      pickLocalized(selectedProject as unknown as Record<string, unknown>, 'description', lang),
+    );
+    if (projectTitle) {
+      pageTitle = `${projectTitle} | ${defaults.title.split('|')[0].trim()}`;
+    }
+    if (projectDesc) {
+      pageDesc = projectDesc.slice(0, 160);
+    }
+    if (selectedProject.imageUrl) {
+      ogImage = selectedProject.imageUrl.startsWith('http')
+        ? selectedProject.imageUrl
+        : `${window.location.origin}${selectedProject.imageUrl}`;
+    }
+    ogType = 'article';
+  } else if (pageView === 'library' || pageView === 'blog' || pageView === 'projects') {
+    const meta = PAGE_SUBTITLES[pageView][lang];
+    pageTitle = `${meta.title} | ${defaults.title.split('|')[0].trim()}`;
+    pageDesc = meta.description;
   }
 
   document.documentElement.lang = lang;

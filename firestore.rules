@@ -143,9 +143,9 @@ service cloud.firestore {
         data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
         isOptionalString(data, 'titleEs', 160) &&
         isOptionalString(data, 'titleEu', 160) &&
-        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 4000 &&
-        isOptionalString(data, 'descriptionEs', 4000) &&
-        isOptionalString(data, 'descriptionEu', 4000) &&
+        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 15000 &&
+        isOptionalString(data, 'descriptionEs', 15000) &&
+        isOptionalString(data, 'descriptionEu', 15000) &&
         data.eventType in ['upcoming', 'completed'] &&
         data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
         data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
@@ -243,9 +243,9 @@ service cloud.firestore {
         data.nameKa is string && data.nameKa.size() >= 1 && data.nameKa.size() <= 160 &&
         isOptionalString(data, 'nameEs', 160) &&
         isOptionalString(data, 'nameEu', 160) &&
-        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 1500 &&
-        isOptionalString(data, 'descriptionEs', 1500) &&
-        isOptionalString(data, 'descriptionEu', 1500) &&
+        data.descriptionKa is string && data.descriptionKa.size() >= 1 && data.descriptionKa.size() <= 5000 &&
+        isOptionalString(data, 'descriptionEs', 5000) &&
+        isOptionalString(data, 'descriptionEu', 5000) &&
         isOptionalString(data, 'websiteUrl', 300) &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
         data.isPublished is bool &&

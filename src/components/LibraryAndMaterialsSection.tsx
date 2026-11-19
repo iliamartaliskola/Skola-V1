@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, CheckCircle2, Clock, ExternalLink, FileText, Headphones, Video } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileText,
+  Headphones,
+  Video,
+} from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { Book, ElectronicMaterial, Language } from '../types';
 import { stripHtml } from '../utils/richText';
@@ -13,6 +22,7 @@ interface LibraryAndMaterialsSectionProps {
   activeTab: 'books' | 'materials';
   onTabChange: (tab: 'books' | 'materials') => void;
   onReserveBook: (book: Book) => void;
+  onOpenFullLibrary: () => void;
 }
 
 export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProps> = ({
@@ -23,11 +33,13 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
   activeTab,
   onTabChange,
   onReserveBook,
+  onOpenFullLibrary,
 }) => {
   const t = TRANSLATIONS[lang];
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available'>('all');
   const [subjectFilter, setSubjectFilter] = useState<'all' | ElectronicMaterial['subject']>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const isSearching = searchQuery.trim().length >= 2;
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -157,7 +169,7 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredBooks.map((book) => {
+              {(isSearching ? filteredBooks : filteredBooks.slice(0, 6)).map((book) => {
                 const title = pickLocalized(book as unknown as Record<string, unknown>, 'title', lang);
                 const desc = pickLocalized(book as unknown as Record<string, unknown>, 'description', lang);
                 const isAvailable = book.availableCopies > 0 && book.status === 'available';
@@ -230,6 +242,20 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
                 );
               })}
             </div>
+
+            <div className="mt-8 flex justify-center">
+              <button
+                type="button"
+                onClick={onOpenFullLibrary}
+                className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span className="tabular-nums">
+                  {t.openFullLibraryBtn} ({books.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         ) : (
           <div>
@@ -259,7 +285,7 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {filteredMaterials.map((mat) => {
+              {(isSearching ? filteredMaterials : filteredMaterials.slice(0, 4)).map((mat) => {
                 const title = pickLocalized(mat as unknown as Record<string, unknown>, 'title', lang);
                 const desc = pickLocalized(mat as unknown as Record<string, unknown>, 'description', lang);
 
@@ -301,6 +327,20 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
                   </article>
                 );
               })}
+            </div>
+
+            <div className="mt-8 flex justify-center">
+              <button
+                type="button"
+                onClick={onOpenFullLibrary}
+                className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span className="tabular-nums">
+                  {t.openFullLibraryBtn} ({materials.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}

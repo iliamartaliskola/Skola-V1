@@ -51,36 +51,38 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
             role="dialog"
             aria-modal="true"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl bg-[#FBF9F5] border border-[#E5DDD0] p-6 shadow-xl"
+              className="w-full h-[100dvh] sm:h-auto sm:max-w-sm rounded-none sm:rounded-2xl bg-[#FBF9F5] sm:border sm:border-[#E5DDD0] p-6 shadow-xl flex flex-col justify-between"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-[#8B1E24]/10 flex items-center justify-center text-[#8B1E24] shrink-0">
-                    <Share className="w-4 h-4" />
+              <div>
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-[#8B1E24]/10 flex items-center justify-center text-[#8B1E24] shrink-0">
+                      <Share className="w-4 h-4" />
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                      {t.installIosGuideTitle}
+                    </h3>
                   </div>
-                  <h3 className="font-display text-lg font-semibold text-[#1C1917]">
-                    {t.installIosGuideTitle}
-                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowIOSGuide(false)}
+                    aria-label={t.closeBtn}
+                    className="w-10 h-10 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] cursor-pointer shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowIOSGuide(false)}
-                  aria-label={t.closeBtn}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-2 text-sm text-[#57534E] leading-relaxed bg-white border border-[#E5DDD0] rounded-xl p-4">
-                <p>{t.installIosStep1}</p>
-                <p>{t.installIosStep2}</p>
+                <div className="space-y-2.5 text-sm text-[#57534E] leading-relaxed bg-white border border-[#E5DDD0] rounded-xl p-4">
+                  <p>{t.installIosStep1}</p>
+                  <p>{t.installIosStep2}</p>
+                </div>
               </div>
               <button
                 type="button"

@@ -1,20 +1,30 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, MapPin } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Calendar, CheckCircle2, MapPin, Share2 } from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { Language, SchoolEvent } from '../types';
 import { stripHtml } from '../utils/richText';
-import { RichTextContent } from './RichTextContent';
 
 interface EventsSectionProps {
   lang: Language;
   events: SchoolEvent[];
   searchQuery: string;
+  onSelectEvent: (event: SchoolEvent) => void;
+  onShareEvent: (event: SchoolEvent) => void;
+  onOpenFullProjects: () => void;
 }
 
-export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, searchQuery }) => {
+export const EventsSection: React.FC<EventsSectionProps> = ({
+  lang,
+  events,
+  searchQuery,
+  onSelectEvent,
+  onShareEvent,
+  onOpenFullProjects,
+}) => {
   const t = TRANSLATIONS[lang];
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const isSearching = searchQuery.trim().length >= 2;
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -30,6 +40,8 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, sear
       return true;
     });
   }, [events, filter, searchQuery, lang]);
+
+  const visibleEvents = isSearching ? filteredEvents : filteredEvents.slice(0, 4);
 
   return (
     <section id="events-projects" className="py-14 sm:py-20 border-b border-[#E5DDD0] bg-[#F4EFE6]/45">
@@ -74,15 +86,17 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, sear
           </div>
         </div>
 
-        {filteredEvents.length === 0 ? (
+        {visibleEvents.length === 0 ? (
           <div className="bg-white border border-[#E5DDD0] rounded-xl p-10 text-center text-sm text-[#57534E]">
             {t.noEventsFound}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredEvents.map((ev) => {
+            {visibleEvents.map((ev) => {
               const title = pickLocalized(ev as unknown as Record<string, unknown>, 'title', lang);
-              const desc = pickLocalized(ev as unknown as Record<string, unknown>, 'description', lang);
+              const desc = stripHtml(
+                pickLocalized(ev as unknown as Record<string, unknown>, 'description', lang),
+              );
               const isImgBroken = !ev.imageUrl || failedImages[ev.id];
 
               return (
@@ -90,14 +104,18 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, sear
                   key={ev.id}
                   className="bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col"
                 >
-                  <div className="aspect-[16/9] bg-[#F3EDE2] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => onSelectEvent(ev)}
+                    className="aspect-[16/9] bg-[#F3EDE2] overflow-hidden block w-full text-left cursor-pointer"
+                  >
                     {!isImgBroken ? (
                       <img
                         src={ev.imageUrl}
                         alt={title}
                         referrerPolicy="no-referrer"
                         onError={() => setFailedImages((prev) => ({ ...prev, [ev.id]: true }))}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-200"
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#F3EDE2] to-[#E5DDD0]">
@@ -105,7 +123,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, sear
                         <span className="font-display text-sm font-medium text-[#1C1917]">{title}</span>
                       </div>
                     )}
-                  </div>
+                  </button>
 
                   <div className="p-6 flex-1 flex flex-col">
                     {/* Clean unboxed metadata (zero-pill discipline) */}
@@ -128,18 +146,58 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ lang, events, sear
                     </div>
 
                     <h3 className="font-display text-xl font-semibold text-[#1C1917] mb-2.5">
-                      {title}
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent(ev)}
+                        className="text-left hover:text-[#8B1E24] transition-colors cursor-pointer"
+                      >
+                        {title}
+                      </button>
                     </h3>
-                    <RichTextContent
-                      content={desc}
-                      className="text-sm sm:text-base text-[#57534E] leading-relaxed"
-                    />
+                    <p className="text-sm sm:text-base text-[#57534E] leading-relaxed mb-5 flex-1 line-clamp-3">
+                      {desc}
+                    </p>
+
+                    <div className="pt-3.5 border-t border-[#E5DDD0] flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent(ev)}
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4 cursor-pointer"
+                      >
+                        <span>{t.readProjectBtn}</span>
+                        <ArrowUpRight className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onShareEvent(ev)}
+                        aria-label={`${t.shareArticleBtn}: ${title}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#57534E] hover:text-[#8B1E24] bg-[#F3EDE2] hover:bg-[#EAE1D2] rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>{t.shareArticleBtn}</span>
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
             })}
           </div>
         )}
+
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={onOpenFullProjects}
+            className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Calendar className="w-4 h-4" />
+            <span className="tabular-nums">
+              {t.openFullProjectsBtn} ({events.length})
+            </span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </section>
   );

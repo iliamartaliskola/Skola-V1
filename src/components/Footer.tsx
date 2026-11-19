@@ -22,11 +22,11 @@ export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) =>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-[#E5DDD0]">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#1C1917] p-1 border border-[#C58B17]/70 shrink-0">
+            <div className="w-12 h-12 rounded-full bg-white overflow-hidden border border-[#C58B17]/70 shrink-0 flex items-center justify-center">
               <img
                 src={IMAGES.schoolCrest}
                 alt={t.brandShort}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-cover scale-[1.03]"
                 referrerPolicy="no-referrer"
               />
             </div>

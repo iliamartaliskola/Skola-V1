@@ -3,6 +3,7 @@ import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   ArrowLeft,
   BookOpen,
+  Building2,
   Calendar,
   CheckCircle2,
   Database,
@@ -36,6 +37,7 @@ import {
   adminUpdateMaterial,
   adminUpdatePartner,
   seedInitialContentToFirestore,
+  seedInitialPartnersToFirestore,
   subscribeAdminCollection,
   updateContactMessageStatus,
   updateRegistrationStatus,
@@ -56,6 +58,8 @@ import {
   StudentRegistration,
 } from '../types';
 import { isValidGaMeasurementId } from '../utils/analytics';
+import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
+import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
 
 interface AdminDashboardModalProps {
@@ -75,7 +79,14 @@ interface AdminDashboardModalProps {
   onError: (msg: string) => void;
 }
 
-type AdminTab = 'library' | 'events' | 'blog' | 'registrations' | 'community' | 'settings';
+type AdminTab =
+  | 'library'
+  | 'events'
+  | 'blog'
+  | 'registrations'
+  | 'community'
+  | 'partners'
+  | 'settings';
 type LocalizedField = Record<Language, string>;
 
 const EMPTY_LOC: LocalizedField = { ka: '', es: '', eu: '' };
@@ -157,6 +168,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [bookCategory, setBookCategory] = useState('ზღაპრები');
   const [bookCopies, setBookCopies] = useState('2');
   const [bookAvailableCopies, setBookAvailableCopies] = useState('2');
+  const [bookImageUrl, setBookImageUrl] = useState<string>(IMAGES.libraryShowcase);
 
   // Add/Edit Project (Event) Form
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -165,6 +177,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [evType, setEvType] = useState<'upcoming' | 'completed'>('upcoming');
   const [evDate, setEvDate] = useState('');
   const [evLocation, setEvLocation] = useState('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
+  const [evImageUrl, setEvImageUrl] = useState<string>(IMAGES.culturalWorkshop);
 
   // Add/Edit Blog Form
   const [editingBlogId, setEditingBlogId] = useState<string | null>(null);
@@ -173,6 +186,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [blogContent, setBlogContent] = useState<LocalizedField>(EMPTY_LOC);
   const [blogAuthor, setBlogAuthor] = useState('სკოლის ადმინისტრაცია');
   const [blogDate, setBlogDate] = useState('');
+  const [blogImageUrl, setBlogImageUrl] = useState<string>(IMAGES.heroClassroom);
 
   // Add/Edit E-Material Form
   const [editingMatId, setEditingMatId] = useState<string | null>(null);
@@ -196,6 +210,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [partnerDesc, setPartnerDesc] = useState<LocalizedField>(EMPTY_LOC);
   const [partnerCategory, setPartnerCategory] = useState('კულტურული პარტნიორი');
   const [partnerUrl, setPartnerUrl] = useState('');
+  const [savingPartner, setSavingPartner] = useState(false);
+  const [seedingPartners, setSeedingPartners] = useState(false);
+  const [preserveStarterPartners, setPreserveStarterPartners] = useState(true);
 
   useEffect(() => {
     if (!isOpen || !isAuthorizedAdmin) return;
@@ -234,6 +251,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setBookCategory('ზღაპრები');
     setBookCopies('2');
     setBookAvailableCopies('2');
+    setBookImageUrl(IMAGES.libraryShowcase);
   };
 
   const resetEventForm = () => {
@@ -243,6 +261,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setEvType('upcoming');
     setEvDate('');
     setEvLocation('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
+    setEvImageUrl(IMAGES.culturalWorkshop);
   };
 
   const resetBlogForm = () => {
@@ -252,6 +271,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setBlogContent(EMPTY_LOC);
     setBlogAuthor('სკოლის ადმინისტრაცია');
     setBlogDate('');
+    setBlogImageUrl(IMAGES.heroClassroom);
   };
 
   const resetMatForm = () => {
@@ -301,6 +321,22 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       onError(err instanceof Error ? err.message : 'Seed failed');
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleSeedPartners = async () => {
+    setSeedingPartners(true);
+    try {
+      const added = await seedInitialPartnersToFirestore();
+      if (added > 0) {
+        onSuccess(`საწყისი პარტნიორები ჩაიტვირთა ბაზაში (${added})`);
+      } else {
+        onSuccess('საწყისი პარტნიორები უკვე შენახულია ბაზაში');
+      }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Seed partners failed');
+    } finally {
+      setSeedingPartners(false);
     }
   };
 
@@ -460,9 +496,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
-              {/* Scrollable Admin Navigation Tabs + Active Language Indicator */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5DDD0] pb-4">
-                <div className="flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl overflow-x-auto no-scrollbar">
+              {/* Scrollable Admin Navigation Tabs */}
+              <div className="border-b border-[#E5DDD0] pb-4">
+                <div className="flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl overflow-x-auto no-scrollbar w-full">
                   {(
                     [
                       {
@@ -481,6 +517,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         key: 'community',
                         label: `${t.adminTabCommunity} (${unreadMessagesCount})`,
                         icon: Mail,
+                      },
+                      {
+                        key: 'partners',
+                        label: `${t.adminTabPartners} (${partnersInDb.length})`,
+                        icon: Building2,
                       },
                       {
                         key: 'settings',
@@ -506,23 +547,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       </button>
                     );
                   })}
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#57534E]">
-                  <span className="font-medium">
-                    {LANG_LABEL[editLang]}
-                  </span>
-                  {booksInDb.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={seeding}
-                      onClick={handleSeed}
-                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#57534E] bg-white border border-[#E5DDD0] rounded-lg hover:text-[#1C1917] cursor-pointer shrink-0"
-                    >
-                      <Database className="w-3.5 h-3.5" />
-                      <span>{t.adminSeedBtn}</span>
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -648,6 +672,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               descriptionKa: bookDesc.ka,
                               descriptionEs: bookDesc.es,
                               descriptionEu: bookDesc.eu,
+                              imageUrl: bookImageUrl.trim() || IMAGES.libraryShowcase,
                               totalCopies: copies,
                               availableCopies: avail,
                               status: avail > 0 ? 'available' : 'borrowed',
@@ -664,7 +689,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               descriptionKa: bookDesc.ka,
                               descriptionEs: bookDesc.es,
                               descriptionEu: bookDesc.eu,
-                              imageUrl: IMAGES.libraryShowcase,
+                              imageUrl: bookImageUrl.trim() || IMAGES.libraryShowcase,
                               totalCopies: copies,
                               availableCopies: copies,
                               status: 'available',
@@ -677,7 +702,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           onError(err instanceof Error ? err.message : 'Error');
                         }
                       }}
-                      className="lg:col-span-6 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                      className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
@@ -775,6 +800,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         )}
                       </div>
 
+                      <ImageUploadField
+                        lang={lang}
+                        label="წიგნის ყდა / სურათი"
+                        value={bookImageUrl}
+                        onChange={setBookImageUrl}
+                        onUploadSuccess={onSuccess}
+                        onUploadError={onError}
+                      />
+
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium text-[#57534E]">
@@ -839,6 +873,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 setBookCategory(b.category);
                                 setBookCopies(String(b.totalCopies));
                                 setBookAvailableCopies(String(b.availableCopies));
+                                setBookImageUrl(b.imageUrl || IMAGES.libraryShowcase);
                               }}
                               className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
                             >
@@ -889,6 +924,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             eventType: evType,
                             dateLabel: evDate,
                             location: evLocation,
+                            imageUrl: evImageUrl.trim() || IMAGES.culturalWorkshop,
                           });
                           onSuccess('პროექტი განახლდა');
                         } else {
@@ -902,7 +938,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             eventType: evType,
                             dateLabel: evDate,
                             location: evLocation,
-                            imageUrl: IMAGES.culturalWorkshop,
+                            imageUrl: evImageUrl.trim() || IMAGES.culturalWorkshop,
                             isPublished: true,
                           });
                           onSuccess('პროექტი დაემატა');
@@ -979,6 +1015,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                     />
 
+                    <ImageUploadField
+                      lang={lang}
+                      label="პროექტის სურათი"
+                      value={evImageUrl}
+                      onChange={setEvImageUrl}
+                      onUploadSuccess={onSuccess}
+                      onUploadError={onError}
+                    />
+
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-[#57534E]">
@@ -986,28 +1031,28 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </span>
                         <LangDots values={evDesc} activeLang={editLang} />
                       </div>
-                      <RichTextEditor
-                        uiLang={lang}
-                        editorKey={`event-desc-${editingEventId || 'new'}-${editLang}`}
-                        value={evDesc[editLang]}
-                        onChange={(html) =>
-                          setEvDesc((prev) => ({ ...prev, [editLang]: html }))
-                        }
-                        placeholder={`პროექტის აღწერა (${editLang.toUpperCase()})`}
-                        maxLength={MAX_LENGTHS.eventDesc}
-                        minHeightClass="min-h-[150px]"
-                      />
-                    </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`event-desc-${editingEventId || 'new'}-${editLang}`}
+                          value={evDesc[editLang]}
+                          onChange={(html) =>
+                            setEvDesc((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`პროექტის სრული აღწერა (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.eventDesc}
+                          defaultHeight={240}
+                        />
+                      </div>
 
-                    <button
-                      type="submit"
-                      className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
-                    >
-                      {editingEventId ? t.saveChangesBtn : 'გამოქვეყნება'}
-                    </button>
-                  </form>
+                      <button
+                        type="submit"
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                      >
+                        {editingEventId ? t.saveChangesBtn : 'გამოქვეყნება'}
+                      </button>
+                    </form>
 
-                  <div className="lg:col-span-6 space-y-2">
+                    <div className="lg:col-span-5 space-y-2">
                     <h4 className="font-display text-base font-semibold text-[#1C1917]">
                       გამოქვეყნებული პროექტები ({eventsInDb.length})
                     </h4>
@@ -1042,6 +1087,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               setEvType(ev.eventType);
                               setEvDate(ev.dateLabel);
                               setEvLocation(ev.location);
+                              setEvImageUrl(ev.imageUrl || IMAGES.culturalWorkshop);
                             }}
                             className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
                           >
@@ -1098,6 +1144,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               contentEu: blogContent.eu,
                               author: blogAuthor,
                               publishedDate: blogDate,
+                              imageUrl: blogImageUrl.trim() || IMAGES.heroClassroom,
                             });
                             onSuccess('ბლოგის სტატია განახლდა');
                           } else {
@@ -1113,7 +1160,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               contentEu: blogContent.eu,
                               author: blogAuthor,
                               publishedDate: blogDate,
-                              imageUrl: IMAGES.heroClassroom,
+                              imageUrl: blogImageUrl.trim() || IMAGES.heroClassroom,
                               isPublished: true,
                             });
                             onSuccess('ბლოგის სტატია გამოქვეყნდა');
@@ -1181,6 +1228,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         />
                       </div>
 
+                      <ImageUploadField
+                        lang={lang}
+                        label="სტატიის მთავარი სურათი"
+                        value={blogImageUrl}
+                        onChange={setBlogImageUrl}
+                        onUploadSuccess={onSuccess}
+                        onUploadError={onError}
+                      />
+
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium text-[#57534E]">
@@ -1217,7 +1273,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           }
                           placeholder={`სტატიის სრული ტექსტი (${editLang.toUpperCase()})`}
                           maxLength={MAX_LENGTHS.blogContent}
-                          minHeightClass="min-h-[220px]"
+                          defaultHeight={300}
                         />
                       </div>
 
@@ -1258,6 +1314,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               });
                               setBlogAuthor(p.author);
                               setBlogDate(p.publishedDate);
+                              setBlogImageUrl(p.imageUrl || IMAGES.heroClassroom);
                             }}
                             className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
                           >
@@ -1585,9 +1642,23 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 5: Gallery, Partners & Contact Messages */}
+              {/* TAB 5: Gallery & Contact Messages */}
               {activeTab === 'community' && (
                 <div className="space-y-8">
+                  <div className="bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#57534E]">
+                      პარტნიორების დამატება და მართვა გადატანილია ცალკე ჩანართში უფრო მოსახერხებელი მუშაობისთვის.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('partners')}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#8B1E24] bg-white border border-[#E5DDD0] rounded-lg hover:border-[#8B1E24] cursor-pointer"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{t.adminTabPartners} ({partnersInDb.length})</span>
+                    </button>
+                  </div>
+
                   <div>
                     <h4 className="font-display text-base font-semibold text-[#1C1917] mb-3">
                       საკონტაქტო წერილები ({messages.length})
@@ -1635,9 +1706,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-6 border-t border-[#E5DDD0]">
+                  <div className="pt-6 border-t border-[#E5DDD0]">
                     {/* Gallery Management */}
-                    <div className="space-y-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
@@ -1675,7 +1746,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             onError(err instanceof Error ? err.message : 'Error');
                           }
                         }}
-                        className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-3"
+                        className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-3"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="font-display text-base font-semibold text-[#1C1917]">
@@ -1735,14 +1806,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                           />
                         </div>
-                        <input
-                          type="text"
+                        <ImageUploadField
+                          lang={lang}
+                          label="გალერეის ფოტო *"
                           required
-                          maxLength={MAX_LENGTHS.url}
-                          placeholder="სურათის URL *"
                           value={galUrl}
-                          onChange={(e) => setGalUrl(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          onChange={setGalUrl}
+                          onUploadSuccess={onSuccess}
+                          onUploadError={onError}
                         />
                         <button
                           type="submit"
@@ -1752,134 +1823,192 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </button>
                       </form>
 
-                      {galleryInDb.map((item) => (
-                        <div
-                          key={item.id}
-                          className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <span className="text-xs font-medium text-[#1C1917] truncate">
-                            {item.titleKa} ({item.dateLabel})
-                          </span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              aria-label={t.editBtn}
-                              onClick={() => {
-                                setEditingGalleryId(item.id);
-                                setGalTitle({
-                                  ka: item.titleKa || '',
-                                  es: item.titleEs || '',
-                                  eu: item.titleEu || '',
-                                });
-                                setGalCat(item.category);
-                                setGalDate(item.dateLabel);
-                                setGalUrl(item.imageUrl);
-                              }}
-                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                adminDeleteDoc('galleryItems', item.id)
-                                  .then(() => onSuccess('ფოტო წაიშალა'))
-                                  .catch((e) => onError(String(e)))
-                              }
-                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                      <div className="lg:col-span-5 space-y-2.5">
+                        {galleryInDb.map((item) => (
+                          <div
+                            key={item.id}
+                            className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
+                          >
+                            <span className="text-xs font-medium text-[#1C1917] truncate">
+                              {item.titleKa} ({item.dateLabel})
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={t.editBtn}
+                                onClick={() => {
+                                  setEditingGalleryId(item.id);
+                                  setGalTitle({
+                                    ka: item.titleKa || '',
+                                    es: item.titleEs || '',
+                                    eu: item.titleEu || '',
+                                  });
+                                  setGalCat(item.category);
+                                  setGalDate(item.dateLabel);
+                                  setGalUrl(item.imageUrl);
+                                }}
+                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  adminDeleteDoc('galleryItems', item.id)
+                                    .then(() => onSuccess('ფოტო წაიშალა'))
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
+                  </div>
+                </div>
+              )}
 
-                    {/* Partners Management */}
-                    <div className="space-y-4">
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const resolvedNameKa =
-                            partnerName.ka.trim() || partnerName.es.trim() || partnerName.eu.trim();
-                          const resolvedDescKa =
-                            partnerDesc.ka.trim() || partnerDesc.es.trim() || partnerDesc.eu.trim();
-                          if (!resolvedNameKa || !resolvedDescKa) {
-                            onError(t.validationRequired);
+              {/* TAB 6: Partners Management (Unlimited Partners) */}
+              {activeTab === 'partners' && (
+                <div className="space-y-6">
+                  {partnersInDb.length === 0 && (
+                    <div className="bg-[#FBF3E0] border border-[#C58B17]/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <Database className="w-5 h-5 text-[#C58B17] shrink-0" />
+                        <p className="text-xs sm:text-sm text-[#1C1917]">
+                          ამჟამად საიტზე ნაჩვენებია 3 საწყისი პარტნიორი. შეგიძლიათ ჩატვირთოთ ისინი ბაზაში ან პირდაპირ დაამატოთ ახალი პარტნიორები შეუზღუდავი რაოდენობით.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={seedingPartners}
+                        onClick={handleSeedPartners}
+                        className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer shrink-0"
+                      >
+                        {seedingPartners ? t.loadingText : 'საწყისი 3 პარტნიორის ჩატვირთვა'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedNameKa =
+                          partnerName.ka.trim() || partnerName.es.trim() || partnerName.eu.trim();
+                        const descCandidates = [partnerDesc.ka, partnerDesc.es, partnerDesc.eu];
+                        const nonEmptyDesc = descCandidates.find(
+                          (html) => stripHtml(html).trim().length > 0,
+                        );
+                        const resolvedDescKa = (nonEmptyDesc || '').trim();
+                        const resolvedCategory = partnerCategory.trim() || 'კულტურული პარტნიორი';
+
+                        if (!resolvedNameKa || !resolvedDescKa) {
+                          onError(t.validationRequired);
+                          return;
+                        }
+
+                        const rawUrl = partnerUrl.trim();
+                        let safeWebsiteUrl = '';
+                        if (rawUrl) {
+                          const normalized = normalizeLinkUrl(rawUrl);
+                          if (!isSafeHref(rawUrl) && !rawUrl.startsWith('www.')) {
+                            onError('გთხოვთ მიუთითოთ სწორი ვებგვერდის ბმული (https://...)');
                             return;
                           }
-                          try {
-                            if (editingPartnerId) {
-                              await adminUpdatePartner(editingPartnerId, {
-                                nameKa: resolvedNameKa,
-                                nameEs: partnerName.es,
-                                nameEu: partnerName.eu,
-                                descriptionKa: resolvedDescKa,
-                                descriptionEs: partnerDesc.es,
-                                descriptionEu: partnerDesc.eu,
-                                category: partnerCategory,
-                                websiteUrl: partnerUrl,
-                              });
-                              onSuccess('პარტნიორი განახლდა');
-                            } else {
-                              await adminCreatePartner({
-                                nameKa: resolvedNameKa,
-                                nameEs: partnerName.es,
-                                nameEu: partnerName.eu,
-                                descriptionKa: resolvedDescKa,
-                                descriptionEs: partnerDesc.es,
-                                descriptionEu: partnerDesc.eu,
-                                category: partnerCategory,
-                                websiteUrl: partnerUrl,
-                                isPublished: true,
-                              });
-                              onSuccess('პარტნიორი დაემატა');
-                            }
-                            resetPartnerForm();
-                          } catch (err) {
-                            onError(err instanceof Error ? err.message : 'Error');
+                          if (!/^https?:\/\//i.test(normalized)) {
+                            onError('გთხოვთ მიუთითოთ სწორი ვებგვერდის ბმული (https://...)');
+                            return;
                           }
-                        }}
-                        className="bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                          safeWebsiteUrl = normalized.slice(0, MAX_LENGTHS.websiteUrl);
+                        }
+
+                        setSavingPartner(true);
+                        try {
+                          if (editingPartnerId) {
+                            await adminUpdatePartner(editingPartnerId, {
+                              nameKa: resolvedNameKa,
+                              nameEs: partnerName.es,
+                              nameEu: partnerName.eu,
+                              descriptionKa: resolvedDescKa,
+                              descriptionEs: partnerDesc.es,
+                              descriptionEu: partnerDesc.eu,
+                              category: resolvedCategory,
+                              websiteUrl: safeWebsiteUrl,
+                            });
+                            onSuccess('პარტნიორი განახლდა');
+                          } else {
+                            if (partnersInDb.length === 0 && preserveStarterPartners) {
+                              await seedInitialPartnersToFirestore();
+                            }
+                            await adminCreatePartner({
+                              nameKa: resolvedNameKa,
+                              nameEs: partnerName.es,
+                              nameEu: partnerName.eu,
+                              descriptionKa: resolvedDescKa,
+                              descriptionEs: partnerDesc.es,
+                              descriptionEu: partnerDesc.eu,
+                              category: resolvedCategory,
+                              websiteUrl: safeWebsiteUrl,
+                              isPublished: true,
+                            });
+                            onSuccess('პარტნიორი დაემატა');
+                          }
+                          resetPartnerForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error saving partner');
+                        } finally {
+                          setSavingPartner(false);
+                        }
+                      }}
+                      className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
+                          <Plus className="w-4 h-4 text-[#8B1E24]" />
+                          <span>
                             {editingPartnerId
                               ? 'პარტნიორის რედაქტირება'
-                              : `პარტნიორის დამატება (${partnersInDb.length})`}
-                          </h4>
-                          {editingPartnerId && (
-                            <button
-                              type="button"
-                              onClick={resetPartnerForm}
-                              className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
-                            >
-                              {t.cancelBtn}
-                            </button>
-                          )}
-                        </div>
+                              : `ახალი პარტნიორის დამატება (${partnersInDb.length})`}
+                          </span>
+                        </h4>
+                        {editingPartnerId && (
+                          <button
+                            type="button"
+                            onClick={resetPartnerForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
 
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            ორგანიზაციის სახელი ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={partnerName} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(partnerName)}
+                          maxLength={MAX_LENGTHS.title}
+                          placeholder={`სახელი (${editLang.toUpperCase()})`}
+                          value={partnerName[editLang]}
+                          onChange={(e) =>
+                            setPartnerName((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-medium text-[#57534E]">
-                              ორგანიზაციის სახელი ({LANG_LABEL[editLang]}) *
-                            </span>
-                            <LangDots values={partnerName} activeLang={editLang} />
-                          </div>
-                          <input
-                            type="text"
-                            required={!hasAnyValue(partnerName)}
-                            maxLength={MAX_LENGTHS.title}
-                            placeholder={`სახელი (${editLang.toUpperCase()})`}
-                            value={partnerName[editLang]}
-                            onChange={(e) =>
-                              setPartnerName((prev) => ({ ...prev, [editLang]: e.target.value }))
-                            }
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <span className="text-xs font-medium text-[#57534E]">კატეგორია *</span>
                           <input
                             type="text"
                             required
@@ -1887,89 +2016,140 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             placeholder="კატეგორია *"
                             value={partnerCategory}
                             onChange={(e) => setPartnerCategory(e.target.value)}
-                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
                           />
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            ვებგვერდი (არასავალდებულო)
+                          </span>
                           <input
-                            type="url"
+                            type="text"
                             maxLength={MAX_LENGTHS.websiteUrl}
-                            placeholder="ვებგვერდი (არასავალდებულო)"
+                            placeholder="https://example.org ან example.org"
                             value={partnerUrl}
                             onChange={(e) => setPartnerUrl(e.target.value)}
-                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
                           />
                         </div>
+                      </div>
 
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-medium text-[#57534E]">
-                              აღწერა ({LANG_LABEL[editLang]}) *
-                            </span>
-                            <LangDots values={partnerDesc} activeLang={editLang} />
-                          </div>
-                          <RichTextEditor
-                            uiLang={lang}
-                            editorKey={`partner-desc-${editingPartnerId || 'new'}-${editLang}`}
-                            value={partnerDesc[editLang]}
-                            onChange={(html) =>
-                              setPartnerDesc((prev) => ({ ...prev, [editLang]: html }))
-                            }
-                            placeholder={`პარტნიორის აღწერა (${editLang.toUpperCase()})`}
-                            maxLength={MAX_LENGTHS.shortDesc}
-                            minHeightClass="min-h-[110px]"
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            აღწერა ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={partnerDesc} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`partner-desc-${editingPartnerId || 'new'}-${editLang}`}
+                          value={partnerDesc[editLang]}
+                          onChange={(html) =>
+                            setPartnerDesc((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`პარტნიორის აღწერა (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.partnerDesc}
+                          minHeightClass="min-h-[140px]"
+                        />
+                      </div>
+
+                      {!editingPartnerId && partnersInDb.length === 0 && (
+                        <label className="flex items-start gap-2.5 text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg p-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={preserveStarterPartners}
+                            onChange={(e) => setPreserveStarterPartners(e.target.checked)}
+                            className="w-4 h-4 mt-0.5 accent-[#8B1E24] shrink-0"
                           />
+                          <span>
+                            ახალი პარტნიორის დამატებასთან ერთად ბაზაში შეინახოს არსებული 3 საწყისი პარტნიორიც (რათა საიტზე ჯამში 4 პარტნიორი გამოჩნდეს).
+                          </span>
+                        </label>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={savingPartner}
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer"
+                      >
+                        {savingPartner
+                          ? t.loadingText
+                          : editingPartnerId
+                            ? t.saveChangesBtn
+                            : 'პარტნიორის დამატება'}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-5 space-y-2.5">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917] mb-2">
+                        დამატებული პარტნიორები ({partnersInDb.length})
+                      </h4>
+                      {partnersInDb.length === 0 ? (
+                        <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 text-xs text-[#57534E]">
+                          ბაზაში პარტნიორები ჯერ არ არის დამატებული (საიტზე ნაჩვენებია 3 საწყისი პარტნიორი). შეგიძლიათ დაამატოთ შეუზღუდავი რაოდენობის პარტნიორი მარცხენა ფორმით.
                         </div>
-
-                        <button
-                          type="submit"
-                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
-                        >
-                          {editingPartnerId ? t.saveChangesBtn : 'პარტნიორის შენახვა'}
-                        </button>
-                      </form>
-
-                      {partnersInDb.map((p) => (
-                        <div
-                          key={p.id}
-                          className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <span className="text-xs font-medium text-[#1C1917] truncate">{p.nameKa}</span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              aria-label={t.editBtn}
-                              onClick={() => {
-                                setEditingPartnerId(p.id);
-                                setPartnerName({
-                                  ka: p.nameKa || '',
-                                  es: p.nameEs || '',
-                                  eu: p.nameEu || '',
-                                });
-                                setPartnerDesc({
-                                  ka: p.descriptionKa || '',
-                                  es: p.descriptionEs || '',
-                                  eu: p.descriptionEu || '',
-                                });
-                                setPartnerCategory(p.category);
-                                setPartnerUrl(p.websiteUrl || '');
-                              }}
-                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                adminDeleteDoc('partners', p.id)
-                                  .then(() => onSuccess('პარტნიორი წაიშალა'))
-                                  .catch((e) => onError(String(e)))
-                              }
-                              className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                      ) : (
+                        partnersInDb.map((p) => (
+                          <div
+                            key={p.id}
+                            className="bg-white border border-[#E5DDD0] rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-medium text-[#C58B17] truncate">
+                                {p.category}
+                              </p>
+                              <p className="text-sm font-medium text-[#1C1917] truncate">
+                                {p.nameKa}
+                              </p>
+                              {p.websiteUrl && (
+                                <p className="text-[11px] text-[#57534E] truncate">
+                                  {p.websiteUrl}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={t.editBtn}
+                                onClick={() => {
+                                  setEditingPartnerId(p.id);
+                                  setPartnerName({
+                                    ka: p.nameKa || '',
+                                    es: p.nameEs || '',
+                                    eu: p.nameEu || '',
+                                  });
+                                  setPartnerDesc({
+                                    ka: p.descriptionKa || '',
+                                    es: p.descriptionEs || '',
+                                    eu: p.descriptionEu || '',
+                                  });
+                                  setPartnerCategory(p.category);
+                                  setPartnerUrl(p.websiteUrl || '');
+                                }}
+                                className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Delete partner"
+                                onClick={() =>
+                                  adminDeleteDoc('partners', p.id)
+                                    .then(() => {
+                                      if (editingPartnerId === p.id) resetPartnerForm();
+                                      onSuccess('პარტნიორი წაიშალა');
+                                    })
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2214,7 +2394,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           placeholder="მოკლე აღწერა Google-ის ძიების შედეგებისა და სოციალური ბმულებისთვის (ცარიელი = სტანდარტული)"
                           value={getSettingLoc('seoDescription')}
                           onChange={(e) => setSettingLoc('seoDescription', e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24] resize-y"
                         />
                       </div>
                     </div>

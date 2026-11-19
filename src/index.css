@@ -121,6 +121,35 @@ body {
   color: var(--ink);
 }
 
+.rich-content .rich-embed {
+  margin: 1rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-hairline);
+  background: #ffffff;
+  padding: 0.25rem;
+  display: flex;
+  justify-content: center;
+}
+
+.rich-content .rich-embed iframe,
+.rich-content iframe {
+  max-width: 100% !important;
+  border: 0;
+  border-radius: 0.5rem;
+  display: block;
+}
+
+.rich-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+  margin: 0.9rem 0;
+  border: 1px solid var(--border-hairline);
+  display: block;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

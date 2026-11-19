@@ -204,11 +204,11 @@ export const HeroAndSearch: React.FC<HeroAndSearchProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center">
             <div className="flex items-center gap-4 mb-6">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#1C1917] p-1.5 border-2 border-[#C58B17]/70 shadow-sm shrink-0 flex items-center justify-center">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white overflow-hidden border-2 border-[#C58B17]/70 shadow-sm shrink-0 flex items-center justify-center">
                 <img
                   src={IMAGES.schoolCrest}
                   alt="წმ. ილია მართლის სახელობის სამრევლო სკოლის გერბი"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover scale-[1.03]"
                   referrerPolicy="no-referrer"
                 />
               </div>

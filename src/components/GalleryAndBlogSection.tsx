@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Image as ImageIcon, Share2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Image as ImageIcon, Share2, X } from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { BlogPost, GalleryItem, Language } from '../types';
 import { stripHtml } from '../utils/richText';
@@ -10,9 +10,9 @@ interface GalleryAndBlogSectionProps {
   blogPosts: BlogPost[];
   galleryItems: GalleryItem[];
   searchQuery: string;
-  selectedPost: BlogPost | null;
   onSelectPost: (post: BlogPost | null) => void;
   onSharePost: (post: BlogPost) => void;
+  onOpenFullBlog: () => void;
 }
 
 export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
@@ -20,14 +20,15 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
   blogPosts,
   galleryItems,
   searchQuery,
-  selectedPost,
   onSelectPost,
   onSharePost,
+  onOpenFullBlog,
 }) => {
   const t = TRANSLATIONS[lang];
   const [galleryCategory, setGalleryCategory] = useState<'all' | GalleryItem['category']>('all');
   const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const isSearching = searchQuery.trim().length >= 2;
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -61,13 +62,26 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
   return (
     <section id="gallery-blog" className="py-14 sm:py-20 border-b border-[#E5DDD0] bg-[#F4EFE6]/45">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-10">
-          <p className="text-xs font-semibold tracking-wider text-[#8B1E24] mb-2">
-            {t.blogKicker}
-          </p>
-          <h2 className="font-display text-2xl sm:text-4xl font-semibold text-[#1C1917] text-balance">
-            {t.blogTitle}
-          </h2>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <div>
+            <p className="text-xs font-semibold tracking-wider text-[#8B1E24] mb-2">
+              {t.blogKicker}
+            </p>
+            <h2 className="font-display text-2xl sm:text-4xl font-semibold text-[#1C1917] text-balance">
+              {t.blogTitle}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenFullBlog}
+            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+          >
+            <span className="tabular-nums">
+              {t.openFullBlogBtn} ({blogPosts.length})
+            </span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Editorial Blog 3-Tier Salience */}
@@ -127,7 +141,7 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
 
             {/* Secondary Blog Rows */}
             <div className="lg:col-span-5 flex flex-col divide-y divide-[#E5DDD0] bg-white border border-[#E5DDD0] rounded-xl overflow-hidden">
-              {secondaryPosts.map((post) => {
+              {(isSearching ? secondaryPosts : secondaryPosts.slice(0, 3)).map((post) => {
                 const title = pickLocalized(post as unknown as Record<string, unknown>, 'title', lang);
                 const excerpt = pickLocalized(post as unknown as Record<string, unknown>, 'excerpt', lang);
 
@@ -243,93 +257,37 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
         </div>
       </div>
 
-      {/* Blog Article Reader Modal */}
-      {selectedPost && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-            <div className="sticky top-0 bg-white/95 backdrop-blur-sm px-6 py-4 border-b border-[#E5DDD0] flex items-center justify-between gap-4">
-              <div className="text-xs text-[#57534E]">
-                <span className="font-semibold text-[#8B1E24]">{selectedPost.publishedDate}</span>
-                <span className="mx-2">·</span>
-                <span>{selectedPost.author}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSharePost(selectedPost)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1C1917] bg-[#F3EDE2] hover:bg-[#EAE1D2] rounded-lg transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5 text-[#8B1E24]" />
-                  <span>{t.shareArticleBtn}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectPost(null)}
-                  aria-label={t.closeBtn}
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-            <div className="p-6 sm:p-8">
-              {selectedPost.imageUrl && !failedImages[selectedPost.id] && (
-                <div className="aspect-[16/9] rounded-xl overflow-hidden mb-6 border border-[#E5DDD0]">
-                  <img
-                    src={selectedPost.imageUrl}
-                    alt={pickLocalized(selectedPost as unknown as Record<string, unknown>, 'title', lang)}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-              <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917] leading-snug mb-5">
-                {pickLocalized(selectedPost as unknown as Record<string, unknown>, 'title', lang)}
-              </h3>
-              <RichTextContent
-                content={pickLocalized(selectedPost as unknown as Record<string, unknown>, 'content', lang)}
-                className="max-w-prose space-y-3 text-base text-[#1C1917] leading-relaxed"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Gallery Lightbox */}
+      {/* Gallery Lightbox — Fullscreen on Mobile */}
       {lightboxItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/90 sm:bg-black/80 flex items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setLightboxItem(null)}
         >
           <div
-            className="max-w-4xl w-full bg-[#1C1917] rounded-2xl overflow-hidden border border-white/15"
+            className="w-full h-[100dvh] sm:h-auto sm:max-w-5xl bg-[#1C1917] rounded-none sm:rounded-2xl overflow-hidden sm:border sm:border-white/15 flex flex-col justify-between"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-5 py-3 border-b border-white/10 text-white">
-              <div className="text-sm font-medium">
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-white/10 text-white shrink-0">
+              <div className="text-sm font-medium pr-3 truncate">
                 {pickLocalized(lightboxItem as unknown as Record<string, unknown>, 'title', lang)}
               </div>
               <button
                 type="button"
                 onClick={() => setLightboxItem(null)}
                 aria-label={t.closeBtn}
-                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-white/10 cursor-pointer"
+                className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[75vh] bg-black flex items-center justify-center">
+            <div className="flex-1 bg-black flex items-center justify-center p-2 sm:p-4 overflow-hidden">
               <img
                 src={lightboxItem.imageUrl}
                 alt={pickLocalized(lightboxItem as unknown as Record<string, unknown>, 'title', lang)}
                 referrerPolicy="no-referrer"
-                className="max-h-[75vh] w-auto object-contain"
+                className="max-h-[calc(100dvh-4.5rem)] sm:max-h-[78vh] w-auto max-w-full object-contain"
               />
             </div>
           </div>

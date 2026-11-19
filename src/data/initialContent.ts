@@ -12,7 +12,7 @@ export const IMAGES = {
   culturalWorkshop: '/src/assets/images/event_georgian_culture_1795030905142.jpg',
   libraryShowcase: '/src/assets/images/library_books_showcase_1795030902503.jpg',
   vitoriaFestival: '/src/assets/images/gallery_vitoria_community_1795030903725.jpg',
-  schoolCrest: '/assets/aistudio/___________________________833cc02f.svg',
+  schoolCrest: '/assets/aistudio/________________0204dd90.svg',
 } as const;
 
 export const INITIAL_BOOKS: Book[] = [

@@ -11,7 +11,6 @@ import {
   SchoolSettings,
 } from '../types';
 import { stripHtml } from '../utils/richText';
-import { PWAInstallButton } from './PWAInstallButton';
 import { RichTextContent } from './RichTextContent';
 
 export interface SearchHit {
@@ -243,8 +242,6 @@ export const HeroAndSearch: React.FC<HeroAndSearchProps> = ({
                 <BookOpen className="w-4 h-4 text-[#8B1E24]" />
                 <span>{t.heroSecondaryBtn}</span>
               </button>
-
-              <PWAInstallButton lang={lang} variant="default" />
             </div>
           </div>
 

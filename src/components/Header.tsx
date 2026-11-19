@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { TRANSLATIONS } from '../locales';
 import { Language } from '../types';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   lang: Language;
@@ -123,7 +122,6 @@ export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNaviga
             >
               {primaryCtaLabel}
             </button>
-            <PWAInstallButton lang={lang} variant="block" />
           </div>
         </div>
       )}

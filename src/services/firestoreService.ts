@@ -137,9 +137,16 @@ export async function checkIsAdminUser(uid: string, email: string | null, emailV
 
 function getCreatedAtMillis(data: Record<string, unknown>): number {
   const ts = data.createdAt as { toMillis?: () => number; seconds?: number } | undefined;
-  if (!ts) return 0;
-  if (typeof ts.toMillis === 'function') return ts.toMillis();
-  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  if (ts) {
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  }
+  const id = typeof data.id === 'string' ? data.id : '';
+  const idMatch = id.match(/-(\d{12,15})$/);
+  if (idMatch) {
+    const parsed = Number(idMatch[1]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
   return 0;
 }
 

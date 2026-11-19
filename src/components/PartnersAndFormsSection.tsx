@@ -45,6 +45,7 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
   }, [settings.registrationOpen]);
 
   const partnersTrackRef = useRef<HTMLDivElement>(null);
+  const userScrolledPartnersRef = useRef(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -58,7 +59,22 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
   useEffect(() => {
     const el = partnersTrackRef.current;
     if (!el) return;
-    const rafId = window.requestAnimationFrame(updatePartnerScrollState);
+    const resetInstantToStart = () => {
+      if (userScrolledPartnersRef.current || el.scrollLeft === 0) return;
+      const prevBehavior = el.style.scrollBehavior;
+      el.style.scrollBehavior = 'auto';
+      el.scrollLeft = 0;
+      el.style.scrollBehavior = prevBehavior;
+    };
+    resetInstantToStart();
+    const rafId = window.requestAnimationFrame(() => {
+      resetInstantToStart();
+      updatePartnerScrollState();
+    });
+    const timerId = window.setTimeout(() => {
+      resetInstantToStart();
+      updatePartnerScrollState();
+    }, 120);
     el.addEventListener('scroll', updatePartnerScrollState, { passive: true });
     window.addEventListener('resize', updatePartnerScrollState);
     let ro: ResizeObserver | null = null;
@@ -68,15 +84,17 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
     }
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
       el.removeEventListener('scroll', updatePartnerScrollState);
       window.removeEventListener('resize', updatePartnerScrollState);
       if (ro) ro.disconnect();
     };
-  }, [partners.length, updatePartnerScrollState]);
+  }, [partners, updatePartnerScrollState]);
 
   const scrollPartnersBy = (direction: 'left' | 'right') => {
     const el = partnersTrackRef.current;
     if (!el) return;
+    userScrolledPartnersRef.current = true;
     const step = Math.max(280, Math.round(el.clientWidth * 0.72));
     el.scrollBy({
       left: direction === 'left' ? -step : step,
@@ -264,7 +282,16 @@ export const PartnersAndFormsSection: React.FC<PartnersAndFormsSectionProps> = (
 
             <div
               ref={partnersTrackRef}
-              className="flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-2"
+              onPointerDown={() => {
+                userScrolledPartnersRef.current = true;
+              }}
+              onTouchStart={() => {
+                userScrolledPartnersRef.current = true;
+              }}
+              onWheel={() => {
+                userScrolledPartnersRef.current = true;
+              }}
+              className="flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-2 [overflow-anchor:none]"
             >
               {partners.map((partner) => {
                 const name = pickLocalized(partner as unknown as Record<string, unknown>, 'name', lang);

@@ -235,7 +235,7 @@ export const es: TranslationDict = {
   shareGalleryCopied: '¡Enlace del álbum copiado para compartir!',
 
   messagesReplyGuide:
-    'Para responder a un mensaje entrante, pulse «Responder con Gmail» o «App de correo» — se abrirá la redacción con destinatario, asunto y cita previa, y el mensaje se marcará como leído.',
+    'Para responder a un mensaje entrante, pulse «Redactar respuesta» — escriba su texto y elija Gmail o su app de correo. El destinatario, asunto y cita previa se rellenarán automáticamente y el mensaje se marcará como leído.',
   messagesEmpty: 'Aún no hay mensajes entrantes.',
   messagesFilterAll: 'Todos',
   messagesFilterUnread: 'No leídos',

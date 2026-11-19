@@ -235,7 +235,7 @@ export const eu: TranslationDict = {
   shareGalleryCopied: 'Albumaren esteka kopiatu da partekatzeko!',
 
   messagesReplyGuide:
-    'Jasotako mezu bati erantzuteko, sakatu «Erantzun Gmail bidez» edo «Posta aplikazioa» — hartzailea, gaia eta aipua automatikoki beteko dira eta mezua irakurritako gisa markatuko da.',
+    'Jasotako mezu bati erantzuteko, sakatu «Erantzuna prestatu» — idatzi testua eta aukeratu Gmail edo posta aplikazioa. Hartzailea, gaia eta aipua automatikoki beteko dira eta mezua irakurritako gisa markatuko da.',
   messagesEmpty: 'Oraindik ez dago sarrerako mezurik.',
   messagesFilterAll: 'Guztiak',
   messagesFilterUnread: 'Irakurri gabeak',

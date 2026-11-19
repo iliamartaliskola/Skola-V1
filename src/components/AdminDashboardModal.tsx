@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   Archive,
@@ -7,6 +7,8 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Database,
   ExternalLink,
@@ -164,6 +166,39 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [replyingMessageId, setReplyingMessageId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [seeding, setSeeding] = useState(false);
+  const navTabsRef = useRef<HTMLDivElement>(null);
+  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
+
+  const updateTabsScrollState = useCallback(() => {
+    const el = navTabsRef.current;
+    if (!el) return;
+    setCanScrollTabsLeft(el.scrollLeft > 4);
+    setCanScrollTabsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  // Lock background page scroll while full-screen Admin panel is open so only a single scrollbar renders
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !isAuthorizedAdmin) return;
+    const timer = window.setTimeout(updateTabsScrollState, 50);
+    window.addEventListener('resize', updateTabsScrollState);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', updateTabsScrollState);
+    };
+  }, [isOpen, isAuthorizedAdmin, lang, reservations.length, registrations.length, messages.length, galleryInDb.length, partnersInDb.length, updateTabsScrollState]);
 
   // Settings Form Draft
   const [settingsDraft, setSettingsDraft] = useState<SchoolSettings>(settings);
@@ -564,60 +599,107 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
               {/* Scrollable Admin Navigation Tabs */}
               <div className="border-b border-[#E5DDD0] pb-4">
-                <div className="flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl overflow-x-auto no-scrollbar w-full">
-                  {(
-                    [
-                      {
-                        key: 'library',
-                        label: `${t.adminTabLibrary} (${pendingReservationsCount})`,
-                        icon: BookOpen,
-                      },
-                      { key: 'events', label: t.adminTabEvents, icon: Calendar },
-                      { key: 'blog', label: t.adminTabBlog, icon: FileText },
-                      {
-                        key: 'registrations',
-                        label: `${t.adminTabRegistrations} (${newRegistrationsCount})`,
-                        icon: Users,
-                      },
-                      {
-                        key: 'messages',
-                        label: `${t.adminTabMessages} (${unreadMessagesCount})`,
-                        icon: Mail,
-                      },
-                      {
-                        key: 'community',
-                        label: `${t.adminTabCommunity} (${galleryInDb.length})`,
-                        icon: ImageIcon,
-                      },
-                      {
-                        key: 'partners',
-                        label: `${t.adminTabPartners} (${partnersInDb.length})`,
-                        icon: Building2,
-                      },
-                      {
-                        key: 'settings',
-                        label: t.adminTabSettings,
-                        icon: Settings,
-                      },
-                    ] as const
-                  ).map((tab) => {
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                          activeTab === tab.key
-                            ? 'bg-white text-[#8B1E24] shadow-xs'
-                            : 'text-[#57534E] hover:text-[#1C1917]'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="relative flex items-center gap-1.5">
+                  {canScrollTabsLeft && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navTabsRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
+                      }
+                      aria-label="Scroll menu left"
+                      className="shrink-0 w-9 h-10 rounded-lg bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  <div
+                    ref={navTabsRef}
+                    onScroll={updateTabsScrollState}
+                    onWheel={(e) => {
+                      const el = navTabsRef.current;
+                      if (!el) return;
+                      if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                        el.scrollLeft += e.deltaY;
+                        updateTabsScrollState();
+                      }
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl overflow-x-auto scroll-smooth [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D6CCB9] hover:[&::-webkit-scrollbar-thumb]:bg-[#B8AA93]"
+                  >
+                    {(
+                      [
+                        {
+                          key: 'library',
+                          label: `${t.adminTabLibrary} (${pendingReservationsCount})`,
+                          icon: BookOpen,
+                        },
+                        { key: 'events', label: t.adminTabEvents, icon: Calendar },
+                        { key: 'blog', label: t.adminTabBlog, icon: FileText },
+                        {
+                          key: 'registrations',
+                          label: `${t.adminTabRegistrations} (${newRegistrationsCount})`,
+                          icon: Users,
+                        },
+                        {
+                          key: 'messages',
+                          label: `${t.adminTabMessages} (${unreadMessagesCount})`,
+                          icon: Mail,
+                        },
+                        {
+                          key: 'community',
+                          label: `${t.adminTabCommunity} (${galleryInDb.length})`,
+                          icon: ImageIcon,
+                        },
+                        {
+                          key: 'partners',
+                          label: `${t.adminTabPartners} (${partnersInDb.length})`,
+                          icon: Building2,
+                        },
+                        {
+                          key: 'settings',
+                          label: t.adminTabSettings,
+                          icon: Settings,
+                        },
+                      ] as const
+                    ).map((tab) => {
+                      const Icon = tab.icon;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={(e) => {
+                            setActiveTab(tab.key);
+                            e.currentTarget.scrollIntoView({
+                              behavior: 'smooth',
+                              inline: 'nearest',
+                              block: 'nearest',
+                            });
+                          }}
+                          className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            activeTab === tab.key
+                              ? 'bg-white text-[#8B1E24] shadow-xs'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {canScrollTabsRight && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navTabsRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
+                      }
+                      aria-label="Scroll menu right"
+                      className="shrink-0 w-9 h-10 rounded-lg bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1845,26 +1927,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                   <span>{t.replyComposerBtn}</span>
                                 </button>
 
-                                <a
-                                  href={gmailHref}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={() => markMessageReadOnReply(m)}
-                                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#1C1917] bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] rounded-lg transition-colors"
-                                >
-                                  <span>{t.replyGmailBtn}</span>
-                                  <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
-                                </a>
-
-                                <a
-                                  href={mailtoHref}
-                                  onClick={() => markMessageReadOnReply(m)}
-                                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors"
-                                >
-                                  <Mail className="w-3.5 h-3.5 text-[#8B1E24]" />
-                                  <span>{t.replyMailAppBtn}</span>
-                                </a>
-
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -1929,11 +1991,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
                             {isComposerOpen && (
                               <div className="pt-3 border-t border-[#E5DDD0] space-y-3 bg-[#FBF9F5] rounded-lg p-3.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+                                <div className="flex items-start justify-between gap-2 text-xs text-[#57534E]">
                                   <span>
                                     ადრესატი: <strong className="text-[#1C1917]">{m.email}</strong> · თემა:{' '}
                                     <strong className="text-[#1C1917]">{buildReplySubject(m)}</strong>
                                   </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReplyingMessageId(null)}
+                                    title={t.closeBtn}
+                                    aria-label={t.closeBtn}
+                                    className="w-7 h-7 rounded-md flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-white transition-colors cursor-pointer shrink-0"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
                                 </div>
 
                                 <textarea
@@ -1946,25 +2017,36 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24] resize-y"
                                 />
 
-                                <div className="flex flex-wrap items-center justify-end gap-2">
-                                  <a
-                                    href={gmailHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={() => markMessageReadOnReply(m)}
-                                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors"
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setReplyingMessageId(null)}
+                                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-medium text-[#57534E] hover:text-[#1C1917] bg-[#F3EDE2] hover:bg-[#EAE1D2] rounded-lg transition-colors cursor-pointer"
                                   >
-                                    <span>{t.replyGmailBtn}</span>
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
-                                  <a
-                                    href={mailtoHref}
-                                    onClick={() => markMessageReadOnReply(m)}
-                                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors"
-                                  >
-                                    <Mail className="w-3.5 h-3.5 text-[#8B1E24]" />
-                                    <span>{t.replyMailAppBtn}</span>
-                                  </a>
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>{t.closeBtn}</span>
+                                  </button>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                      href={gmailHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={() => markMessageReadOnReply(m)}
+                                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors"
+                                    >
+                                      <span>{t.replyGmailBtn}</span>
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                    <a
+                                      href={mailtoHref}
+                                      onClick={() => markMessageReadOnReply(m)}
+                                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors"
+                                    >
+                                      <Mail className="w-3.5 h-3.5 text-[#8B1E24]" />
+                                      <span>{t.replyMailAppBtn}</span>
+                                    </a>
+                                  </div>
                                 </div>
                               </div>
                             )}

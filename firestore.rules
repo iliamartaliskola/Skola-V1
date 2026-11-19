@@ -43,6 +43,18 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isOptionalStringList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || (
+          data[key][0] is string &&
+          data[key][0].size() >= 1 &&
+          data[key][0].size() <= 500
+        ))
+      );
+    }
+
     // --- Validation Blueprints ---
     function isValidAdminUser(data) {
       return data.keys().hasAll(['email', 'name', 'role', 'createdAt']) &&
@@ -217,7 +229,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
-          'imageUrl', 'isPublished', 'createdAt', 'updatedAt'
+          'imageUrl', 'images', 'isPublished', 'createdAt', 'updatedAt'
         ]) &&
         data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
         isOptionalString(data, 'titleEs', 160) &&
@@ -225,6 +237,7 @@ service cloud.firestore {
         data.category in ['school', 'events', 'library', 'community'] &&
         data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
         data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500 &&
+        isOptionalStringList(data, 'images', 30) &&
         data.isPublished is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -471,7 +484,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
-          'imageUrl', 'isPublished', 'updatedAt'
+          'imageUrl', 'images', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(itemId) && isAdmin();
     }

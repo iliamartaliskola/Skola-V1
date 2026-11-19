@@ -1,19 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookOpen,
   CheckCircle2,
   Clock,
-  ExternalLink,
   FileText,
   Headphones,
   Search,
+  Share2,
   Video,
   X,
 } from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { Book, ElectronicMaterial, Language } from '../types';
 import { stripHtml } from '../utils/richText';
+import { routePaths } from '../utils/routing';
 import { RichTextContent } from './RichTextContent';
 
 interface FullLibraryPageProps {
@@ -23,6 +25,10 @@ interface FullLibraryPageProps {
   activeTab: 'books' | 'materials';
   onTabChange: (tab: 'books' | 'materials') => void;
   onReserveBook: (book: Book) => void;
+  onSelectBook: (book: Book) => void;
+  onShareBook: (book: Book) => void;
+  onSelectMaterial: (material: ElectronicMaterial) => void;
+  onShareMaterial: (material: ElectronicMaterial) => void;
   onBackHome: () => void;
 }
 
@@ -33,6 +39,10 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
   activeTab,
   onTabChange,
   onReserveBook,
+  onSelectBook,
+  onShareBook,
+  onSelectMaterial,
+  onShareMaterial,
   onBackHome,
 }) => {
   const t = TRANSLATIONS[lang];
@@ -100,19 +110,25 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
     return <FileText className="w-4 h-4 text-[#8B1E24]" />;
   };
 
+  const handleLinkClick = (e: React.MouseEvent, fn: () => void) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
+
   return (
     <div className="flex-1 bg-[#FBF9F5]">
       {/* Page Hero / Filter Banner */}
       <div className="bg-[#F4EFE6]/70 border-b border-[#E5DDD0] py-8 sm:py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer mb-6"
+          <a
+            href="/"
+            onClick={(e) => handleLinkClick(e, onBackHome)}
+            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors mb-6"
           >
             <ArrowLeft className="w-4 h-4 text-[#8B1E24]" />
             <span>{t.backToHomeBtn}</span>
-          </button>
+          </a>
 
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div>
@@ -132,32 +148,32 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
               aria-label={t.fullLibraryTitle}
               className="inline-flex items-center gap-1 p-1 bg-[#EAE1D2]/70 border border-[#E5DDD0] rounded-lg self-start"
             >
-              <button
-                type="button"
+              <a
+                href={routePaths.library()}
                 role="tab"
                 aria-selected={activeTab === 'books'}
-                onClick={() => onTabChange('books')}
-                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                onClick={(e) => handleLinkClick(e, () => onTabChange('books'))}
+                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   activeTab === 'books'
                     ? 'bg-white text-[#8B1E24] shadow-sm'
                     : 'text-[#57534E] hover:text-[#1C1917]'
                 }`}
               >
                 {t.tabBooks} ({books.length})
-              </button>
-              <button
-                type="button"
+              </a>
+              <a
+                href={routePaths.materials()}
                 role="tab"
                 aria-selected={activeTab === 'materials'}
-                onClick={() => onTabChange('materials')}
-                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                onClick={(e) => handleLinkClick(e, () => onTabChange('materials'))}
+                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   activeTab === 'materials'
                     ? 'bg-white text-[#8B1E24] shadow-sm'
                     : 'text-[#57534E] hover:text-[#1C1917]'
                 }`}
               >
                 {t.tabMaterials} ({materials.length})
-              </button>
+              </a>
             </div>
           </div>
 
@@ -249,20 +265,25 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
                   const desc = pickLocalized(book as unknown as Record<string, unknown>, 'description', lang);
                   const isAvailable = book.availableCopies > 0 && book.status === 'available';
                   const isImgBroken = !book.imageUrl || failedImages[book.id];
+                  const bookHref = routePaths.book(book.id);
 
                   return (
                     <article
                       key={book.id}
                       className="bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col"
                     >
-                      <div className="aspect-[4/3] bg-[#F3EDE2] overflow-hidden">
+                      <a
+                        href={bookHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectBook(book))}
+                        className="aspect-[4/3] bg-[#F3EDE2] overflow-hidden block"
+                      >
                         {!isImgBroken ? (
                           <img
                             src={book.imageUrl}
                             alt={title}
                             referrerPolicy="no-referrer"
                             onError={() => setFailedImages((prev) => ({ ...prev, [book.id]: true }))}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-200"
                           />
                         ) : (
                           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#F3EDE2] to-[#E5DDD0]">
@@ -270,22 +291,38 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
                             <span className="font-display text-sm font-medium text-[#1C1917]">{title}</span>
                           </div>
                         )}
-                      </div>
+                      </a>
 
                       <div className="p-5 flex-1 flex flex-col">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-2">
-                          <span>{book.category}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{book.ageGroup}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] mb-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{book.category}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{book.ageGroup}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onShareBook(book)}
+                            aria-label={`${t.shareArticleBtn}: ${title}`}
+                            className="text-[#57534E] hover:text-[#8B1E24] cursor-pointer p-1"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
 
                         <h2 className="font-display text-lg font-semibold text-[#1C1917] mb-1">
-                          {title}
+                          <a
+                            href={bookHref}
+                            onClick={(e) => handleLinkClick(e, () => onSelectBook(book))}
+                            className="hover:text-[#8B1E24] transition-colors"
+                          >
+                            {title}
+                          </a>
                         </h2>
                         <p className="text-xs font-medium text-[#8B1E24] mb-3">{book.author}</p>
                         <RichTextContent
                           content={desc}
-                          className="text-sm text-[#57534E] leading-relaxed mb-5 flex-1"
+                          className="text-sm text-[#57534E] leading-relaxed mb-5 flex-1 line-clamp-3"
                         />
 
                         <div className="pt-4 border-t border-[#E5DDD0] flex items-center justify-between gap-3">
@@ -354,6 +391,7 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
                 {filteredMaterials.map((mat) => {
                   const title = pickLocalized(mat as unknown as Record<string, unknown>, 'title', lang);
                   const desc = pickLocalized(mat as unknown as Record<string, unknown>, 'description', lang);
+                  const matHref = routePaths.material(mat.id);
 
                   return (
                     <article
@@ -371,24 +409,39 @@ export const FullLibraryPage: React.FC<FullLibraryPageProps> = ({
                         </div>
 
                         <h2 className="font-display text-lg font-semibold text-[#1C1917] mb-2">
-                          {title}
+                          <a
+                            href={matHref}
+                            onClick={(e) => handleLinkClick(e, () => onSelectMaterial(mat))}
+                            className="hover:text-[#8B1E24] transition-colors"
+                          >
+                            {title}
+                          </a>
                         </h2>
                         <RichTextContent
                           content={desc}
-                          className="text-sm text-[#57534E] leading-relaxed"
+                          className="text-sm text-[#57534E] leading-relaxed line-clamp-3"
                         />
                       </div>
 
-                      <div className="pt-4 border-t border-[#E5DDD0] flex justify-end">
+                      <div className="pt-4 border-t border-[#E5DDD0] flex items-center justify-between gap-3">
                         <a
-                          href={mat.resourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1C1917] bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+                          href={matHref}
+                          onClick={(e) => handleLinkClick(e, () => onSelectMaterial(mat))}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4 whitespace-nowrap"
                         >
                           <span>{t.openMaterialBtn}</span>
-                          <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
+                          <ArrowUpRight className="w-4 h-4" />
                         </a>
+
+                        <button
+                          type="button"
+                          onClick={() => onShareMaterial(mat)}
+                          aria-label={`${t.shareArticleBtn}: ${title}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#57534E] hover:text-[#8B1E24] bg-[#F3EDE2] hover:bg-[#EAE1D2] rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>{t.shareArticleBtn}</span>
+                        </button>
                       </div>
                     </article>
                   );

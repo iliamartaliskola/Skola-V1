@@ -1,11 +1,47 @@
-const IMGBB_UPLOAD_ENDPOINT = 'https://api.imgbb.com/1/upload';
+const IMGBB_PROXY_ENDPOINT = '/api/upload-image';
+const IMGBB_DIRECT_ENDPOINT = 'https://api.imgbb.com/1/upload';
 
-export function getImgbbApiKey(): string {
+let cachedServerConfigured: boolean | null = null;
+let inflightStatusCheck: Promise<boolean> | null = null;
+
+function getLegacyViteImgbbKey(): string {
   return (import.meta.env.VITE_IMGBB_API_KEY || '').trim();
 }
 
 export function isImgbbConfigured(): boolean {
-  return getImgbbApiKey().length > 0;
+  if (getLegacyViteImgbbKey().length > 0) return true;
+  return cachedServerConfigured === true;
+}
+
+export async function checkImgbbStatus(forceRefresh = false): Promise<boolean> {
+  if (getLegacyViteImgbbKey().length > 0) {
+    cachedServerConfigured = true;
+    return true;
+  }
+  if (!forceRefresh && cachedServerConfigured !== null) {
+    return cachedServerConfigured;
+  }
+  if (!forceRefresh && inflightStatusCheck) {
+    return inflightStatusCheck;
+  }
+
+  inflightStatusCheck = fetch(IMGBB_PROXY_ENDPOINT, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (res) => {
+      if (!res.ok) return false;
+      const json = (await res.json().catch(() => null)) as { configured?: boolean } | null;
+      return Boolean(json?.configured);
+    })
+    .catch(() => false)
+    .then((result) => {
+      cachedServerConfigured = result;
+      inflightStatusCheck = null;
+      return result;
+    });
+
+  return inflightStatusCheck;
 }
 
 async function prepareUploadBlob(file: File): Promise<Blob> {
@@ -13,9 +49,9 @@ async function prepareUploadBlob(file: File): Promise<Blob> {
     return file;
   }
 
-  // Keep SVGs or already lightweight GIFs/WebPs/PNGs intact
+  // Keep lightweight SVGs or GIFs intact if small enough for Vercel serverless payload
   const isSvgOrGif = file.type === 'image/svg+xml' || file.type === 'image/gif';
-  if (isSvgOrGif || file.size <= 1.5 * 1024 * 1024) {
+  if (isSvgOrGif || file.size <= 1.2 * 1024 * 1024) {
     return file;
   }
 
@@ -25,9 +61,9 @@ async function prepareUploadBlob(file: File): Promise<Blob> {
 
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const maxDim = 2000;
+      const maxDim = 1800;
       let { width, height } = img;
-      if (width <= maxDim && height <= maxDim && file.size <= 4 * 1024 * 1024) {
+      if (width <= maxDim && height <= maxDim && file.size <= 2.2 * 1024 * 1024) {
         resolve(file);
         return;
       }
@@ -51,10 +87,19 @@ async function prepareUploadBlob(file: File): Promise<Blob> {
       const outputMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
       canvas.toBlob(
         (blob) => {
-          resolve(blob || file);
+          if (blob && blob.size <= 2.8 * 1024 * 1024) {
+            resolve(blob);
+            return;
+          }
+          // Second pass at JPEG 0.8 if PNG or large image still exceeds serverless threshold
+          canvas.toBlob(
+            (fallbackBlob) => resolve(fallbackBlob || blob || file),
+            'image/jpeg',
+            0.8,
+          );
         },
         outputMime,
-        0.86,
+        0.84,
       );
     };
 
@@ -67,14 +112,24 @@ async function prepareUploadBlob(file: File): Promise<Blob> {
   });
 }
 
-export async function uploadImageToImgbb(file: File): Promise<string> {
-  const apiKey = getImgbbApiKey();
-  if (!apiKey) {
-    throw new Error(
-      'ImgBB API key is missing. Add VITE_IMGBB_API_KEY in Vercel Environment Variables and redeploy.',
-    );
-  }
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      if (!base64) {
+        reject(new Error('Failed to encode image for upload.'));
+        return;
+      }
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(blob);
+  });
+}
 
+export async function uploadImageToImgbb(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Selected file must be an image.');
   }
@@ -84,11 +139,57 @@ export async function uploadImageToImgbb(file: File): Promise<string> {
   }
 
   const uploadBlob = await prepareUploadBlob(file);
+  const imageBase64 = await blobToBase64(uploadBlob);
+
+  // Primary path: upload safely via server-side proxy (/api/upload-image using private IMGBB_API_KEY)
+  try {
+    const proxyRes = await fetch(IMGBB_PROXY_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64,
+        fileName: file.name || 'upload.jpg',
+      }),
+    });
+
+    const proxyJson = (await proxyRes.json().catch(() => null)) as
+      | { url?: string; error?: string }
+      | null;
+
+    if (proxyRes.ok && proxyJson?.url && proxyJson.url.startsWith('https://')) {
+      cachedServerConfigured = true;
+      return proxyJson.url;
+    }
+
+    // Only fall back to legacy VITE_ key if the user explicitly configured it as Config
+    const legacyKey = getLegacyViteImgbbKey();
+    if (!legacyKey || (proxyRes.status !== 404 && proxyRes.status !== 503)) {
+      if (proxyRes.status === 503) {
+        cachedServerConfigured = false;
+      }
+      throw new Error(
+        proxyJson?.error ||
+          'ImgBB API key is missing. Add IMGBB_API_KEY in Vercel Environment Variables and redeploy.',
+      );
+    }
+  } catch (err) {
+    const legacyKey = getLegacyViteImgbbKey();
+    if (!legacyKey) {
+      throw err instanceof Error
+        ? err
+        : new Error(
+            'ImgBB API key is missing. Add IMGBB_API_KEY in Vercel Environment Variables and redeploy.',
+          );
+    }
+  }
+
+  // Legacy fallback if someone configured VITE_IMGBB_API_KEY as Config
+  const legacyKey = getLegacyViteImgbbKey();
   const formData = new FormData();
-  formData.append('key', apiKey);
+  formData.append('key', legacyKey);
   formData.append('image', uploadBlob, file.name || 'upload.jpg');
 
-  const response = await fetch(IMGBB_UPLOAD_ENDPOINT, {
+  const response = await fetch(IMGBB_DIRECT_ENDPOINT, {
     method: 'POST',
     body: formData,
   });

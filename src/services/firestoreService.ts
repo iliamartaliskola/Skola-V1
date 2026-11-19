@@ -135,6 +135,14 @@ export async function checkIsAdminUser(uid: string, email: string | null, emailV
   }
 }
 
+function getCreatedAtMillis(data: Record<string, unknown>): number {
+  const ts = data.createdAt as { toMillis?: () => number; seconds?: number } | undefined;
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  return 0;
+}
+
 export function subscribePublicCollection<T>(
   collectionName: string,
   onData: (items: T[]) => void,
@@ -144,7 +152,9 @@ export function subscribePublicCollection<T>(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as T);
+      const items = snapshot.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>)
+        .sort((a, b) => getCreatedAtMillis(b) - getCreatedAtMillis(a)) as unknown as T[];
       onData(items);
     },
     (error) => {
@@ -387,6 +397,10 @@ export async function seedInitialContentToFirestore(): Promise<number> {
         category: item.category,
         dateLabel: item.dateLabel,
         imageUrl: item.imageUrl,
+        images: (item.images && item.images.length > 0 ? item.images : [item.imageUrl])
+          .map((u) => u.trim().slice(0, 500))
+          .filter(Boolean)
+          .slice(0, 30),
         isPublished: true,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -625,9 +639,31 @@ export async function adminCreateMaterial(mat: Omit<ElectronicMaterial, 'id' | '
   }
 }
 
+function normalizeGalleryImagesList(primaryUrl: string, rawImages?: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const pushUrl = (raw?: string) => {
+    const clean = (raw || '').trim().slice(0, 500);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  };
+  pushUrl(primaryUrl);
+  if (Array.isArray(rawImages)) {
+    for (const u of rawImages) {
+      if (out.length >= 30) break;
+      pushUrl(u);
+    }
+  }
+  return out.slice(0, 30);
+}
+
 export async function adminCreateGalleryItem(item: Omit<GalleryItem, 'id' | 'createdAt' | 'updatedAt'>) {
   const id = `gal-${Date.now()}`;
   const path = `galleryItems/${id}`;
+  const images = normalizeGalleryImagesList(item.imageUrl, item.images);
+  const coverUrl = images[0] || item.imageUrl.trim().slice(0, 500);
   try {
     await setDoc(doc(db, 'galleryItems', id), {
       ...item,
@@ -635,7 +671,8 @@ export async function adminCreateGalleryItem(item: Omit<GalleryItem, 'id' | 'cre
       titleEs: (item.titleEs || '').trim().slice(0, 160),
       titleEu: (item.titleEu || '').trim().slice(0, 160),
       dateLabel: item.dateLabel.trim().slice(0, 40),
-      imageUrl: item.imageUrl.trim().slice(0, 500),
+      imageUrl: coverUrl,
+      images,
       isPublished: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -777,7 +814,17 @@ export async function adminUpdateGalleryItem(
     if (item.titleEu !== undefined) payload.titleEu = item.titleEu.trim().slice(0, 160);
     if (item.category !== undefined) payload.category = item.category;
     if (item.dateLabel !== undefined) payload.dateLabel = item.dateLabel.trim().slice(0, 40);
-    if (item.imageUrl !== undefined) payload.imageUrl = item.imageUrl.trim().slice(0, 500);
+    if (item.images !== undefined) {
+      const normalized = normalizeGalleryImagesList(item.imageUrl || '', item.images);
+      payload.images = normalized;
+      if (normalized[0]) {
+        payload.imageUrl = normalized[0];
+      } else if (item.imageUrl !== undefined) {
+        payload.imageUrl = item.imageUrl.trim().slice(0, 500);
+      }
+    } else if (item.imageUrl !== undefined) {
+      payload.imageUrl = item.imageUrl.trim().slice(0, 500);
+    }
     await updateDoc(doc(db, 'galleryItems', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);

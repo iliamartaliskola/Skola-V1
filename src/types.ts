@@ -32,6 +32,7 @@ export const MAX_LENGTHS = {
   registrationNotice: 1500,
   seoDesc: 320,
   gaId: 32,
+  maxGalleryImages: 30,
 } as const;
 
 export interface Book {
@@ -146,6 +147,7 @@ export interface GalleryItem {
   category: 'school' | 'events' | 'library' | 'community';
   dateLabel: string;
   imageUrl: string;
+  images?: string[];
   isPublished: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;

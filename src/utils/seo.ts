@@ -1,6 +1,15 @@
 import { pickLocalized } from '../locales';
-import { BlogPost, Language, SchoolEvent, SchoolSettings } from '../types';
+import {
+  BlogPost,
+  Book,
+  ElectronicMaterial,
+  GalleryItem,
+  Language,
+  SchoolEvent,
+  SchoolSettings,
+} from '../types';
 import { stripHtml } from './richText';
+import { PageView, routePaths } from './routing';
 
 const DEFAULT_SEO: Record<
   Language,
@@ -47,21 +56,35 @@ function upsertCanonical(url: string) {
 }
 
 const PAGE_SUBTITLES: Record<
-  'library' | 'blog' | 'projects',
+  Exclude<PageView, 'home'>,
   Record<Language, { title: string; description: string }>
 > = {
   library: {
     ka: {
-      title: 'ბიბლიოთეკა და ელ-მასალები',
-      description: 'სკოლის ბიბლიოთეკის ქართული საბავშვო წიგნების სრული კატალოგი და ელექტრონული სასწავლო მასალები.',
+      title: 'ბიბლიოთეკა და წიგნების კატალოგი',
+      description: 'სკოლის ბიბლიოთეკის ქართული საბავშვო წიგნების სრული კატალოგი და ონლაინ დაჯავშნა.',
     },
     es: {
-      title: 'Biblioteca y Materiales Digitales',
-      description: 'Catálogo completo de libros infantiles georgianos y materiales digitales escolares.',
+      title: 'Biblioteca Escolar y Catálogo de Libros',
+      description: 'Catálogo completo de libros infantiles georgianos y reservas de biblioteca.',
     },
     eu: {
-      title: 'Liburutegia eta Material Digitalak',
-      description: 'Georgiar haur liburuen eta eskolako material digitalen katalogo osoa.',
+      title: 'Eskolako Liburutegia eta Liburu Katalogoa',
+      description: 'Georgiar haur liburuen katalogo osoa eta lineako erreserba.',
+    },
+  },
+  materials: {
+    ka: {
+      title: 'ელექტრონული სასწავლო მასალები',
+      description: 'ქართული ენის, ისტორიის, გეოგრაფიისა და კულტურის ელექტრონული რესურსები და ვიდეო გაკვეთილები.',
+    },
+    es: {
+      title: 'Materiales Educativos Digitales',
+      description: 'Recursos digitales, fichas PDF, audio y vídeos educativos de lengua, historia y cultura georgiana.',
+    },
+    eu: {
+      title: 'Hezkuntza Material Digitalak',
+      description: 'Georgiera, historia, geografia eta kulturako baliabide digitalak eta ikasmaterialak.',
     },
   },
   blog: {
@@ -92,16 +115,38 @@ const PAGE_SUBTITLES: Record<
       description: 'Ilia Martali eskolako datozen ekitaldi guztiak eta proiektu kulturalak.',
     },
   },
+  gallery: {
+    ka: {
+      title: 'სკოლის ფოტოგალერეა',
+      description: 'ვიტორია-გასტეიზის ილია მართლის საკვირაო სკოლის ფოტოალბომები და ღონისძიებების კადრები.',
+    },
+    es: {
+      title: 'Galería Fotográfica Escolar',
+      description: 'Álbumes fotográficos de eventos, clases y celebraciones de la Escuela Ilia Martali.',
+    },
+    eu: {
+      title: 'Eskolako Argazki Galeria',
+      description: 'Ilia Martali eskolako ekitaldien eta klaseen argazki albumak.',
+    },
+  },
 };
+
+function resolveAbsoluteImageUrl(rawUrl: string | undefined, origin: string): string {
+  if (!rawUrl || !rawUrl.trim()) return `${origin}/og-image.jpg`;
+  return rawUrl.startsWith('http') ? rawUrl : `${origin}${rawUrl}`;
+}
 
 export function syncDocumentSeo(params: {
   lang: Language;
   settings: SchoolSettings;
   selectedPost: BlogPost | null;
   selectedProject?: SchoolEvent | null;
+  selectedGallery?: GalleryItem | null;
+  selectedMaterial?: ElectronicMaterial | null;
+  selectedBook?: Book | null;
   adminOpen: boolean;
   events: SchoolEvent[];
-  pageView?: 'home' | 'library' | 'blog' | 'projects';
+  pageView?: PageView;
 }) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
@@ -110,11 +155,18 @@ export function syncDocumentSeo(params: {
     settings,
     selectedPost,
     selectedProject = null,
+    selectedGallery = null,
+    selectedMaterial = null,
+    selectedBook = null,
     adminOpen,
     events,
     pageView = 'home',
   } = params;
+
   const defaults = DEFAULT_SEO[lang];
+  const brandName = defaults.title.split('|')[0].trim();
+  const origin = window.location.origin;
+  const baseUrl = `${origin}/`;
 
   const customDesc = pickLocalized(
     settings as unknown as Record<string, unknown>,
@@ -122,39 +174,59 @@ export function syncDocumentSeo(params: {
     lang,
   ).trim();
 
-  const baseUrl = `${window.location.origin}/`;
-  const canonicalUrl = selectedPost
-    ? `${window.location.origin}/?post=${encodeURIComponent(selectedPost.id)}`
-    : selectedProject
-      ? `${window.location.origin}/?project=${encodeURIComponent(selectedProject.id)}`
-      : `${window.location.origin}${window.location.pathname === '/mmartveli' ? '/' : window.location.pathname}`;
+  let canonicalUrl = `${origin}${
+    pageView === 'home'
+      ? '/'
+      : pageView === 'library'
+        ? routePaths.library()
+        : pageView === 'materials'
+          ? routePaths.materials()
+          : pageView === 'projects'
+            ? routePaths.projects()
+            : pageView === 'blog'
+              ? routePaths.blog()
+              : routePaths.gallery()
+  }`;
+
+  if (selectedPost) {
+    canonicalUrl = `${origin}${routePaths.blogPost(selectedPost.id)}`;
+  } else if (selectedProject) {
+    canonicalUrl = `${origin}${routePaths.project(selectedProject.id)}`;
+  } else if (selectedGallery) {
+    canonicalUrl = `${origin}${routePaths.galleryItem(selectedGallery.id)}`;
+  } else if (selectedMaterial) {
+    canonicalUrl = `${origin}${routePaths.material(selectedMaterial.id)}`;
+  } else if (selectedBook) {
+    canonicalUrl = `${origin}${routePaths.book(selectedBook.id)}`;
+  }
 
   let pageTitle = defaults.title;
   let pageDesc = customDesc || defaults.description;
   let ogType = 'website';
-  let ogImage = `${window.location.origin}/og-image.jpg`;
+  let ogImage = `${origin}/og-image.jpg`;
+
+  const breadcrumbItems: Array<{ name: string; item: string }> = [
+    { name: brandName, item: baseUrl },
+  ];
 
   if (selectedPost) {
-    const postTitle = pickLocalized(
-      selectedPost as unknown as Record<string, unknown>,
-      'title',
-      lang,
-    );
+    const postTitle = pickLocalized(selectedPost as unknown as Record<string, unknown>, 'title', lang);
     const postExcerpt = stripHtml(
       pickLocalized(selectedPost as unknown as Record<string, unknown>, 'excerpt', lang),
     );
     if (postTitle) {
-      pageTitle = `${postTitle} | ${defaults.title.split('|')[0].trim()}`;
+      pageTitle = `${postTitle} | ${brandName}`;
     }
     if (postExcerpt) {
       pageDesc = postExcerpt.slice(0, 160);
     }
-    if (selectedPost.imageUrl) {
-      ogImage = selectedPost.imageUrl.startsWith('http')
-        ? selectedPost.imageUrl
-        : `${window.location.origin}${selectedPost.imageUrl}`;
-    }
+    ogImage = resolveAbsoluteImageUrl(selectedPost.imageUrl, origin);
     ogType = 'article';
+    breadcrumbItems.push({
+      name: PAGE_SUBTITLES.blog[lang].title,
+      item: `${origin}${routePaths.blog()}`,
+    });
+    breadcrumbItems.push({ name: postTitle || selectedPost.id, item: canonicalUrl });
   } else if (selectedProject) {
     const projectTitle = pickLocalized(
       selectedProject as unknown as Record<string, unknown>,
@@ -165,21 +237,80 @@ export function syncDocumentSeo(params: {
       pickLocalized(selectedProject as unknown as Record<string, unknown>, 'description', lang),
     );
     if (projectTitle) {
-      pageTitle = `${projectTitle} | ${defaults.title.split('|')[0].trim()}`;
+      pageTitle = `${projectTitle} | ${brandName}`;
     }
     if (projectDesc) {
       pageDesc = projectDesc.slice(0, 160);
     }
-    if (selectedProject.imageUrl) {
-      ogImage = selectedProject.imageUrl.startsWith('http')
-        ? selectedProject.imageUrl
-        : `${window.location.origin}${selectedProject.imageUrl}`;
+    ogImage = resolveAbsoluteImageUrl(selectedProject.imageUrl, origin);
+    ogType = 'article';
+    breadcrumbItems.push({
+      name: PAGE_SUBTITLES.projects[lang].title,
+      item: `${origin}${routePaths.projects()}`,
+    });
+    breadcrumbItems.push({ name: projectTitle || selectedProject.id, item: canonicalUrl });
+  } else if (selectedMaterial) {
+    const matTitle = pickLocalized(
+      selectedMaterial as unknown as Record<string, unknown>,
+      'title',
+      lang,
+    );
+    const matDesc = stripHtml(
+      pickLocalized(selectedMaterial as unknown as Record<string, unknown>, 'description', lang),
+    );
+    if (matTitle) {
+      pageTitle = `${matTitle} | ${brandName}`;
+    }
+    if (matDesc) {
+      pageDesc = matDesc.slice(0, 160);
     }
     ogType = 'article';
-  } else if (pageView === 'library' || pageView === 'blog' || pageView === 'projects') {
+    breadcrumbItems.push({
+      name: PAGE_SUBTITLES.materials[lang].title,
+      item: `${origin}${routePaths.materials()}`,
+    });
+    breadcrumbItems.push({ name: matTitle || selectedMaterial.id, item: canonicalUrl });
+  } else if (selectedBook) {
+    const bookTitle = pickLocalized(selectedBook as unknown as Record<string, unknown>, 'title', lang);
+    const bookDesc = stripHtml(
+      pickLocalized(selectedBook as unknown as Record<string, unknown>, 'description', lang),
+    );
+    if (bookTitle) {
+      pageTitle = `${bookTitle} | ${brandName}`;
+    }
+    if (bookDesc) {
+      pageDesc = bookDesc.slice(0, 160);
+    }
+    ogImage = resolveAbsoluteImageUrl(selectedBook.imageUrl, origin);
+    ogType = 'book';
+    breadcrumbItems.push({
+      name: PAGE_SUBTITLES.library[lang].title,
+      item: `${origin}${routePaths.library()}`,
+    });
+    breadcrumbItems.push({ name: bookTitle || selectedBook.id, item: canonicalUrl });
+  } else if (selectedGallery) {
+    const galleryTitle = pickLocalized(
+      selectedGallery as unknown as Record<string, unknown>,
+      'title',
+      lang,
+    );
+    if (galleryTitle) {
+      pageTitle = `${galleryTitle} | ${brandName}`;
+    }
+    const coverImg =
+      (Array.isArray(selectedGallery.images) && selectedGallery.images[0]) ||
+      selectedGallery.imageUrl;
+    ogImage = resolveAbsoluteImageUrl(coverImg, origin);
+    breadcrumbItems.push({
+      name: PAGE_SUBTITLES.gallery[lang].title,
+      item: `${origin}${routePaths.gallery()}`,
+    });
+    breadcrumbItems.push({ name: galleryTitle || selectedGallery.id, item: canonicalUrl });
+  } else if (pageView !== 'home') {
     const meta = PAGE_SUBTITLES[pageView][lang];
-    pageTitle = `${meta.title} | ${defaults.title.split('|')[0].trim()}`;
+    pageTitle = `${meta.title} | ${brandName}`;
     pageDesc = meta.description;
+    breadcrumbItems.push({ name: meta.title, item: canonicalUrl });
   }
 
   document.documentElement.lang = lang;
@@ -201,7 +332,6 @@ export function syncDocumentSeo(params: {
 
   upsertCanonical(canonicalUrl);
 
-  // Sync Schema.org JSON-LD
   const sameAs = [settings.facebookUrl, settings.youtubeUrl].filter(
     (u): u is string => Boolean(u && u.trim()),
   );
@@ -215,6 +345,7 @@ export function syncDocumentSeo(params: {
       description: stripHtml(
         pickLocalized(ev as unknown as Record<string, unknown>, 'description', lang),
       ).slice(0, 240),
+      url: `${origin}${routePaths.project(ev.id)}`,
       location: {
         '@type': 'Place',
         name: ev.location || 'Vitoria-Gasteiz',
@@ -232,8 +363,8 @@ export function syncDocumentSeo(params: {
       name: 'წმ. ილია მართლის სახელობის სამრევლო სკოლა',
       alternateName: ['ასოციაცია ქართული სახლი', 'Escuela Ilia Martali', 'Ilia Martali Eskola'],
       url: baseUrl,
-      logo: `${window.location.origin}/pwa-512x512.png`,
-      image: `${window.location.origin}/og-image.jpg`,
+      logo: `${origin}/pwa-512x512.png`,
+      image: `${origin}/og-image.jpg`,
       description: pageDesc,
       email: settings.email || 'ilia.martali.skola@gmail.com',
       telephone: (settings.phone || '+34633116020').replace(/\s+/g, ''),
@@ -262,6 +393,15 @@ export function syncDocumentSeo(params: {
       name: defaults.title,
       inLanguage: ['ka', 'es', 'eu'],
     },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: breadcrumbItems.map((entry, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: entry.name,
+        item: entry.item,
+      })),
+    },
     ...upcomingEvents,
   ];
 
@@ -277,7 +417,61 @@ export function syncDocumentSeo(params: {
         name: selectedPost.author,
       },
       image: ogImage,
+      url: canonicalUrl,
       mainEntityOfPage: canonicalUrl,
+    });
+  } else if (selectedProject) {
+    graph.push({
+      '@type': 'Event',
+      name: pickLocalized(selectedProject as unknown as Record<string, unknown>, 'title', lang),
+      description: stripHtml(
+        pickLocalized(selectedProject as unknown as Record<string, unknown>, 'description', lang),
+      ).slice(0, 260),
+      image: ogImage,
+      url: canonicalUrl,
+      location: {
+        '@type': 'Place',
+        name: selectedProject.location || 'Vitoria-Gasteiz',
+        address: settings.address || 'Cl. Reyes Católicos, 20, Vitoria-Gasteiz, 01013',
+      },
+      organizer: {
+        '@type': 'EducationalOrganization',
+        name: 'წმ. ილია მართლის სახელობის სამრევლო სკოლა',
+      },
+    });
+  } else if (selectedMaterial) {
+    graph.push({
+      '@type': 'LearningResource',
+      name: pickLocalized(selectedMaterial as unknown as Record<string, unknown>, 'title', lang),
+      description: stripHtml(
+        pickLocalized(selectedMaterial as unknown as Record<string, unknown>, 'description', lang),
+      ).slice(0, 260),
+      learningResourceType: selectedMaterial.format,
+      url: canonicalUrl,
+      sameAs: selectedMaterial.resourceUrl,
+      inLanguage: lang,
+    });
+  } else if (selectedBook) {
+    graph.push({
+      '@type': 'Book',
+      name: pickLocalized(selectedBook as unknown as Record<string, unknown>, 'title', lang),
+      author: {
+        '@type': 'Person',
+        name: selectedBook.author,
+      },
+      description: stripHtml(
+        pickLocalized(selectedBook as unknown as Record<string, unknown>, 'description', lang),
+      ).slice(0, 260),
+      image: ogImage,
+      url: canonicalUrl,
+      inLanguage: 'ka',
+    });
+  } else if (selectedGallery) {
+    graph.push({
+      '@type': 'ImageGallery',
+      name: pickLocalized(selectedGallery as unknown as Record<string, unknown>, 'title', lang),
+      url: canonicalUrl,
+      image: ogImage,
     });
   }
 

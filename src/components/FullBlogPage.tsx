@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, Image as ImageIcon, Search, Share2, X } from '
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { BlogPost, Language } from '../types';
 import { stripHtml } from '../utils/richText';
+import { routePaths } from '../utils/routing';
 
 interface FullBlogPageProps {
   lang: Language;
@@ -43,18 +44,24 @@ export const FullBlogPage: React.FC<FullBlogPageProps> = ({
     });
   }, [blogPosts, localQuery, lang]);
 
+  const handleLinkClick = (e: React.MouseEvent, fn: () => void) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
+
   return (
     <div className="flex-1 bg-[#FBF9F5]">
       <div className="bg-[#F4EFE6]/70 border-b border-[#E5DDD0] py-8 sm:py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer mb-6"
+          <a
+            href="/"
+            onClick={(e) => handleLinkClick(e, onBackHome)}
+            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors mb-6"
           >
             <ArrowLeft className="w-4 h-4 text-[#8B1E24]" />
             <span>{t.backToHomeBtn}</span>
-          </button>
+          </a>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -109,16 +116,17 @@ export const FullBlogPage: React.FC<FullBlogPageProps> = ({
                 pickLocalized(post as unknown as Record<string, unknown>, 'excerpt', lang),
               );
               const isImgBroken = !post.imageUrl || failedImages[post.id];
+              const postHref = routePaths.blogPost(post.id);
 
               return (
                 <article
                   key={post.id}
                   className="bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectPost(post)}
-                    className="aspect-[16/10] bg-[#F3EDE2] overflow-hidden block w-full text-left cursor-pointer"
+                  <a
+                    href={postHref}
+                    onClick={(e) => handleLinkClick(e, () => onSelectPost(post))}
+                    className="aspect-[16/10] bg-[#F3EDE2] overflow-hidden block w-full"
                   >
                     {!isImgBroken ? (
                       <img
@@ -133,7 +141,7 @@ export const FullBlogPage: React.FC<FullBlogPageProps> = ({
                         <ImageIcon className="w-8 h-8 text-[#8B1E24]" />
                       </div>
                     )}
-                  </button>
+                  </a>
 
                   <div className="p-5 sm:p-6 flex-1 flex flex-col">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-2.5">
@@ -143,13 +151,13 @@ export const FullBlogPage: React.FC<FullBlogPageProps> = ({
                     </div>
 
                     <h2 className="font-display text-xl font-semibold text-[#1C1917] leading-snug mb-2.5">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPost(post)}
-                        className="text-left hover:text-[#8B1E24] transition-colors cursor-pointer"
+                      <a
+                        href={postHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectPost(post))}
+                        className="hover:text-[#8B1E24] transition-colors"
                       >
                         {title}
-                      </button>
+                      </a>
                     </h2>
 
                     <p className="text-sm text-[#57534E] leading-relaxed mb-5 flex-1 line-clamp-3">
@@ -157,14 +165,14 @@ export const FullBlogPage: React.FC<FullBlogPageProps> = ({
                     </p>
 
                     <div className="pt-3.5 border-t border-[#E5DDD0] flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPost(post)}
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4 cursor-pointer"
+                      <a
+                        href={postHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectPost(post))}
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4"
                       >
                         <span>{t.readArticleBtn}</span>
                         <ArrowUpRight className="w-4 h-4" />
-                      </button>
+                      </a>
 
                       <button
                         type="button"

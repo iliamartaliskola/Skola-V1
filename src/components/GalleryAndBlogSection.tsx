@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Image as ImageIcon, Share2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Image as ImageIcon, Layers, Share2 } from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { BlogPost, GalleryItem, Language } from '../types';
 import { stripHtml } from '../utils/richText';
+import { routePaths } from '../utils/routing';
 import { RichTextContent } from './RichTextContent';
 
 interface GalleryAndBlogSectionProps {
@@ -13,6 +14,8 @@ interface GalleryAndBlogSectionProps {
   onSelectPost: (post: BlogPost | null) => void;
   onSharePost: (post: BlogPost) => void;
   onOpenFullBlog: () => void;
+  onSelectGallery: (item: GalleryItem) => void;
+  onOpenFullGallery: () => void;
 }
 
 export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
@@ -23,10 +26,11 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
   onSelectPost,
   onSharePost,
   onOpenFullBlog,
+  onSelectGallery,
+  onOpenFullGallery,
 }) => {
   const t = TRANSLATIONS[lang];
   const [galleryCategory, setGalleryCategory] = useState<'all' | GalleryItem['category']>('all');
-  const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const isSearching = searchQuery.trim().length >= 2;
 
@@ -59,6 +63,12 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
     return t.galleryCommunity;
   };
 
+  const handleLinkClick = (e: React.MouseEvent, fn: () => void) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
+
   return (
     <section id="gallery-blog" className="py-14 sm:py-20 border-b border-[#E5DDD0] bg-[#F4EFE6]/45">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -72,16 +82,16 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenFullBlog}
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+          <a
+            href={routePaths.blog()}
+            onClick={(e) => handleLinkClick(e, onOpenFullBlog)}
+            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto"
           >
             <span className="tabular-nums">
               {t.openFullBlogBtn} ({blogPosts.length})
             </span>
             <ArrowRight className="w-4 h-4" />
-          </button>
+          </a>
         </div>
 
         {/* Editorial Blog 3-Tier Salience */}
@@ -89,21 +99,25 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-14 mb-14 border-b border-[#E5DDD0]">
             {/* Lead Story */}
             <article className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col">
-              <div className="aspect-[16/9] bg-[#F3EDE2] overflow-hidden">
+              <a
+                href={routePaths.blogPost(leadPost.id)}
+                onClick={(e) => handleLinkClick(e, () => onSelectPost(leadPost))}
+                className="aspect-[16/9] bg-[#F3EDE2] overflow-hidden block"
+              >
                 {leadPost.imageUrl && !failedImages[leadPost.id] ? (
                   <img
                     src={leadPost.imageUrl}
                     alt={pickLocalized(leadPost as unknown as Record<string, unknown>, 'title', lang)}
                     referrerPolicy="no-referrer"
                     onError={() => setFailedImages((prev) => ({ ...prev, [leadPost.id]: true }))}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-200"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-[#F3EDE2]">
                     <ImageIcon className="w-8 h-8 text-[#8B1E24]" />
                   </div>
                 )}
-              </div>
+              </a>
               <div className="p-6 sm:p-8 flex-1 flex flex-col">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-3">
                   <span className="font-semibold text-[#8B1E24]">{leadPost.publishedDate}</span>
@@ -111,7 +125,13 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                   <span>{leadPost.author}</span>
                 </div>
                 <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917] leading-snug mb-3">
-                  {pickLocalized(leadPost as unknown as Record<string, unknown>, 'title', lang)}
+                  <a
+                    href={routePaths.blogPost(leadPost.id)}
+                    onClick={(e) => handleLinkClick(e, () => onSelectPost(leadPost))}
+                    className="hover:text-[#8B1E24] transition-colors"
+                  >
+                    {pickLocalized(leadPost as unknown as Record<string, unknown>, 'title', lang)}
+                  </a>
                 </h3>
                 <div className="text-sm sm:text-base text-[#57534E] leading-relaxed mb-6 flex-1">
                   <RichTextContent
@@ -119,14 +139,14 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#E5DDD0]">
-                  <button
-                    type="button"
-                    onClick={() => onSelectPost(leadPost)}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4 cursor-pointer"
+                  <a
+                    href={routePaths.blogPost(leadPost.id)}
+                    onClick={(e) => handleLinkClick(e, () => onSelectPost(leadPost))}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4"
                   >
                     <span>{t.readArticleBtn}</span>
                     <ArrowUpRight className="w-4 h-4" />
-                  </button>
+                  </a>
                   <button
                     type="button"
                     onClick={() => onSharePost(leadPost)}
@@ -144,6 +164,7 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
               {(isSearching ? secondaryPosts : secondaryPosts.slice(0, 3)).map((post) => {
                 const title = pickLocalized(post as unknown as Record<string, unknown>, 'title', lang);
                 const excerpt = pickLocalized(post as unknown as Record<string, unknown>, 'excerpt', lang);
+                const postHref = routePaths.blogPost(post.id);
 
                 return (
                   <article key={post.id} className="p-6 flex-1 flex flex-col justify-between">
@@ -154,21 +175,27 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                         <span>{post.author}</span>
                       </div>
                       <h3 className="font-display text-lg font-semibold text-[#1C1917] mb-2">
-                        {title}
+                        <a
+                          href={postHref}
+                          onClick={(e) => handleLinkClick(e, () => onSelectPost(post))}
+                          className="hover:text-[#8B1E24] transition-colors"
+                        >
+                          {title}
+                        </a>
                       </h3>
                       <p className="text-sm text-[#57534E] leading-relaxed mb-4 line-clamp-3">
                         {stripHtml(excerpt)}
                       </p>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onSelectPost(post)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B1E24] hover:underline underline-offset-4 cursor-pointer"
+                      <a
+                        href={postHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectPost(post))}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B1E24] hover:underline underline-offset-4"
                       >
                         <span>{t.readArticleBtn}</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
+                      </a>
                       <button
                         type="button"
                         onClick={() => onSharePost(post)}
@@ -216,21 +243,25 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {filteredGallery.map((item) => {
+            {(isSearching ? filteredGallery : filteredGallery.slice(0, 4)).map((item) => {
               const title = pickLocalized(item as unknown as Record<string, unknown>, 'title', lang);
-              const isBroken = !item.imageUrl || failedImages[item.id];
+              const photoCount =
+                Array.isArray(item.images) && item.images.length > 0 ? item.images.length : 1;
+              const coverUrl =
+                (Array.isArray(item.images) && item.images[0]) || item.imageUrl;
+              const isBroken = !coverUrl || failedImages[item.id];
 
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  onClick={() => setLightboxItem(item)}
-                  className="group text-left bg-white border border-[#E5DDD0] rounded-xl overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8B1E24]"
+                  href={routePaths.galleryItem(item.id)}
+                  onClick={(e) => handleLinkClick(e, () => onSelectGallery(item))}
+                  className="group text-left bg-white border border-[#E5DDD0] rounded-xl overflow-hidden focus-visible:outline-2 focus-visible:outline-[#8B1E24] flex flex-col"
                 >
-                  <div className="aspect-[4/3] bg-[#F3EDE2] overflow-hidden">
+                  <div className="relative aspect-[4/3] w-full bg-[#F3EDE2] overflow-hidden">
                     {!isBroken ? (
                       <img
-                        src={item.imageUrl}
+                        src={coverUrl}
                         alt={title}
                         referrerPolicy="no-referrer"
                         onError={() => setFailedImages((prev) => ({ ...prev, [item.id]: true }))}
@@ -241,58 +272,43 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                         <ImageIcon className="w-7 h-7 text-[#8B1E24]" />
                       </div>
                     )}
+                    {photoCount > 1 && (
+                      <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/65 text-white text-[11px] font-medium tabular-nums">
+                        <Layers className="w-3 h-3" />
+                        <span>{photoCount}</span>
+                      </span>
+                    )}
                   </div>
-                  <div className="p-4">
+                  <div className="p-4 flex-1">
                     <div className="flex items-center gap-1.5 text-xs text-[#57534E] mb-1">
                       <span>{getGalleryCatLabel(item.category)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{item.dateLabel}</span>
                     </div>
-                    <p className="text-sm font-medium text-[#1C1917] line-clamp-2">{title}</p>
+                    <p className="text-sm font-medium text-[#1C1917] group-hover:text-[#8B1E24] transition-colors line-clamp-2">
+                      {title}
+                    </p>
                   </div>
-                </button>
+                </a>
               );
             })}
           </div>
-        </div>
-      </div>
 
-      {/* Gallery Lightbox — Fullscreen on Mobile */}
-      {lightboxItem && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 sm:bg-black/80 flex items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLightboxItem(null)}
-        >
-          <div
-            className="w-full h-[100dvh] sm:h-auto sm:max-w-5xl bg-[#1C1917] rounded-none sm:rounded-2xl overflow-hidden sm:border sm:border-white/15 flex flex-col justify-between"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-white/10 text-white shrink-0">
-              <div className="text-sm font-medium pr-3 truncate">
-                {pickLocalized(lightboxItem as unknown as Record<string, unknown>, 'title', lang)}
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxItem(null)}
-                aria-label={t.closeBtn}
-                className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-white/10 cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 bg-black flex items-center justify-center p-2 sm:p-4 overflow-hidden">
-              <img
-                src={lightboxItem.imageUrl}
-                alt={pickLocalized(lightboxItem as unknown as Record<string, unknown>, 'title', lang)}
-                referrerPolicy="no-referrer"
-                className="max-h-[calc(100dvh-4.5rem)] sm:max-h-[78vh] w-auto max-w-full object-contain"
-              />
-            </div>
+          <div className="mt-8 flex justify-center">
+            <a
+              href={routePaths.gallery()}
+              onClick={(e) => handleLinkClick(e, onOpenFullGallery)}
+              className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors whitespace-nowrap"
+            >
+              <ImageIcon className="w-4 h-4" />
+              <span className="tabular-nums">
+                {t.openFullGalleryBtn} ({galleryItems.length})
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
           </div>
         </div>
-      )}
+      </div>
     </section>
   );
 };

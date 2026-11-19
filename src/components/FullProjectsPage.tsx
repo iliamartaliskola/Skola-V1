@@ -12,6 +12,7 @@ import {
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { Language, SchoolEvent } from '../types';
 import { stripHtml } from '../utils/richText';
+import { routePaths } from '../utils/routing';
 
 interface FullProjectsPageProps {
   lang: Language;
@@ -53,18 +54,24 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
     });
   }, [events, filter, localQuery, lang]);
 
+  const handleLinkClick = (e: React.MouseEvent, fn: () => void) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
+
   return (
     <div className="flex-1 bg-[#FBF9F5]">
       <div className="bg-[#F4EFE6]/70 border-b border-[#E5DDD0] py-8 sm:py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer mb-6"
+          <a
+            href="/"
+            onClick={(e) => handleLinkClick(e, onBackHome)}
+            className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors mb-6"
           >
             <ArrowLeft className="w-4 h-4 text-[#8B1E24]" />
             <span>{t.backToHomeBtn}</span>
-          </button>
+          </a>
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -151,16 +158,17 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
                 pickLocalized(ev as unknown as Record<string, unknown>, 'description', lang),
               );
               const isImgBroken = !ev.imageUrl || failedImages[ev.id];
+              const projectHref = routePaths.project(ev.id);
 
               return (
                 <article
                   key={ev.id}
                   className="bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectEvent(ev)}
-                    className="aspect-[16/10] bg-[#F3EDE2] overflow-hidden block w-full text-left cursor-pointer"
+                  <a
+                    href={projectHref}
+                    onClick={(e) => handleLinkClick(e, () => onSelectEvent(ev))}
+                    className="aspect-[16/10] bg-[#F3EDE2] overflow-hidden block w-full"
                   >
                     {!isImgBroken ? (
                       <img
@@ -176,7 +184,7 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
                         <span className="font-display text-sm font-medium text-[#1C1917]">{title}</span>
                       </div>
                     )}
-                  </button>
+                  </a>
 
                   <div className="p-5 sm:p-6 flex-1 flex flex-col">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-2.5">
@@ -193,13 +201,13 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
                     </div>
 
                     <h2 className="font-display text-xl font-semibold text-[#1C1917] leading-snug mb-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className="text-left hover:text-[#8B1E24] transition-colors cursor-pointer"
+                      <a
+                        href={projectHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectEvent(ev))}
+                        className="hover:text-[#8B1E24] transition-colors"
                       >
                         {title}
-                      </button>
+                      </a>
                     </h2>
 
                     <p className="inline-flex items-center gap-1 text-xs text-[#57534E] mb-3">
@@ -212,14 +220,14 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
                     </p>
 
                     <div className="pt-3.5 border-t border-[#E5DDD0] flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4 cursor-pointer"
+                      <a
+                        href={projectHref}
+                        onClick={(e) => handleLinkClick(e, () => onSelectEvent(ev))}
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#8B1E24] hover:underline underline-offset-4"
                       >
                         <span>{t.readProjectBtn}</span>
                         <ArrowUpRight className="w-4 h-4" />
-                      </button>
+                      </a>
 
                       <button
                         type="button"

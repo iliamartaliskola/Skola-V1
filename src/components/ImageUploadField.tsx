@@ -1,8 +1,8 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Image as ImageIcon, Loader2, Upload } from 'lucide-react';
 import { TRANSLATIONS } from '../locales';
 import { Language, MAX_LENGTHS } from '../types';
-import { isImgbbConfigured, uploadImageToImgbb } from '../utils/imgbb';
+import { checkImgbbStatus, isImgbbConfigured, uploadImageToImgbb } from '../utils/imgbb';
 
 interface ImageUploadFieldProps {
   lang: Language;
@@ -27,7 +27,19 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   const inputId = useId();
   const [uploading, setUploading] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
-  const imgbbReady = isImgbbConfigured();
+  const [imgbbReady, setImgbbReady] = useState<boolean | null>(() =>
+    isImgbbConfigured() ? true : null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    checkImgbbStatus().then((ready) => {
+      if (active) setImgbbReady(ready);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -39,6 +51,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     try {
       const uploadedUrl = await uploadImageToImgbb(file);
       onChange(uploadedUrl);
+      setImgbbReady(true);
       onUploadSuccess?.(t.uploadSuccessMsg);
     } catch (err) {
       const msg = err instanceof Error ? err.message : t.uploadErrorMsg;
@@ -97,7 +110,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               onChange={handleFileChange}
               className="sr-only"
             />
-            {!imgbbReady && (
+            {imgbbReady === false && (
               <span className="text-[11px] text-[#8B1E24] leading-snug">
                 {t.imgbbMissingKeyHint}
               </span>

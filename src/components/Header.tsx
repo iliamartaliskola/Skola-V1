@@ -37,6 +37,7 @@ export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNaviga
         <a
           href="/"
           onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             setMobileMenuOpen(false);
             if (onGoHome) {
@@ -56,26 +57,34 @@ export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNaviga
           className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#57534E]"
         >
           {navItems.map((item) => (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleLinkClick(item.id)}
-              className="hover:text-[#8B1E24] hover:underline underline-offset-4 decoration-[#8B1E24]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer py-2"
+              href={`/#${item.id}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                handleLinkClick(item.id);
+              }}
+              className="hover:text-[#8B1E24] hover:underline underline-offset-4 decoration-[#8B1E24]/50 transition-colors whitespace-nowrap shrink-0 py-2"
             >
               {item.label}
-            </button>
+            </a>
           ))}
         </nav>
 
         {/* Zone 3: 1 Primary Action + Mobile Hamburger */}
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleLinkClick('registration-contact')}
-            className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B1E24]"
+          <a
+            href="/#registration-contact"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              handleLinkClick('registration-contact');
+            }}
+            className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B1E24]"
           >
             {primaryCtaLabel}
-          </button>
+          </a>
 
           <button
             type="button"
@@ -93,14 +102,18 @@ export const Header: React.FC<HeaderProps> = ({ lang, registrationOpen, onNaviga
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-[#E5DDD0] bg-[#FBF9F5] px-4 py-4 space-y-2 shadow-sm">
           {navItems.map((item) => (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleLinkClick(item.id)}
-              className="block w-full min-h-[44px] text-left px-3 py-2.5 text-base font-medium text-[#1C1917] hover:bg-[#F3EDE2] rounded-lg transition-colors cursor-pointer"
+              href={`/#${item.id}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                handleLinkClick(item.id);
+              }}
+              className="block w-full min-h-[44px] text-left px-3 py-2.5 text-base font-medium text-[#1C1917] hover:bg-[#F3EDE2] rounded-lg transition-colors"
             >
               {item.label}
-            </button>
+            </a>
           ))}
           <div className="pt-2 space-y-2">
             <button

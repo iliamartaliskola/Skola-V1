@@ -3,17 +3,21 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { BlogReaderModal } from './components/BlogReaderModal';
+import { BookReaderModal } from './components/BookReaderModal';
 import { BookReservationModal } from './components/BookReservationModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { EventsSection } from './components/EventsSection';
 import { Footer } from './components/Footer';
 import { FullBlogPage } from './components/FullBlogPage';
+import { FullGalleryPage } from './components/FullGalleryPage';
 import { FullLibraryPage } from './components/FullLibraryPage';
 import { FullProjectsPage } from './components/FullProjectsPage';
 import { GalleryAndBlogSection } from './components/GalleryAndBlogSection';
+import { GalleryReaderModal } from './components/GalleryReaderModal';
 import { Header } from './components/Header';
 import { HeroAndSearch, SearchHit } from './components/HeroAndSearch';
 import { LibraryAndMaterialsSection } from './components/LibraryAndMaterialsSection';
+import { MaterialReaderModal } from './components/MaterialReaderModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PartnersAndFormsSection } from './components/PartnersAndFormsSection';
 import { ProgramSection } from './components/ProgramSection';
@@ -52,34 +56,23 @@ import {
   trackPageView,
   trackSiteEvent,
 } from './utils/analytics';
+import {
+  getPageViewPath,
+  isMmartveliRoute,
+  PageView,
+  parseCurrentRoute,
+  routePaths,
+} from './utils/routing';
 import { syncDocumentSeo } from './utils/seo';
 
-type PageView = 'home' | 'library' | 'blog' | 'projects';
-
-function isMmartveliRoute(): boolean {
-  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-  return path.endsWith('/mmartveli') || window.location.hash.toLowerCase() === '#mmartveli';
-}
-
-function resolvePageViewFromLocation(): PageView {
-  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-  if (path.endsWith('/library') || window.location.hash.toLowerCase() === '#library') {
-    return 'library';
-  }
-  if (path.endsWith('/blog') || window.location.hash.toLowerCase() === '#blog') {
-    return 'blog';
-  }
-  if (path.endsWith('/projects') || window.location.hash.toLowerCase() === '#projects') {
-    return 'projects';
-  }
-  return 'home';
-}
-
 function SchoolPlatform() {
+  const initialRoute = parseCurrentRoute();
   const [lang, setLang] = useState<Language>('ka');
-  const [pageView, setPageView] = useState<PageView>(() => resolvePageViewFromLocation());
+  const [pageView, setPageView] = useState<PageView>(initialRoute.pageView);
   const [searchQuery, setSearchQuery] = useState('');
-  const [libraryTab, setLibraryTab] = useState<'books' | 'materials'>('books');
+  const [libraryTab, setLibraryTab] = useState<'books' | 'materials'>(() =>
+    initialRoute.pageView === 'materials' ? 'materials' : 'books',
+  );
 
   // Auth State
   const [user, setUser] = useState<User | null>(null);
@@ -96,11 +89,14 @@ function SchoolPlatform() {
   const [dbGallery, setDbGallery] = useState<GalleryItem[]>([]);
   const [dbPartners, setDbPartners] = useState<Partner[]>([]);
 
-  // Active Modals
+  // Active Modals / Detail Views
   const [bookToReserve, setBookToReserve] = useState<Book | null>(null);
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null);
   const [selectedProject, setSelectedProject] = useState<SchoolEvent | null>(null);
-  const [adminOpen, setAdminOpen] = useState(() => isMmartveliRoute());
+  const [selectedGallery, setSelectedGallery] = useState<GalleryItem | null>(null);
+  const [selectedMaterial, setSelectedMaterial] = useState<ElectronicMaterial | null>(null);
+  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
+  const [adminOpen, setAdminOpen] = useState(() => initialRoute.isAdmin);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
@@ -118,22 +114,6 @@ function SchoolPlatform() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-
-  useEffect(() => {
-    const syncRoutes = () => {
-      if (isMmartveliRoute()) {
-        setAdminOpen(true);
-      } else {
-        setPageView(resolvePageViewFromLocation());
-      }
-    };
-    window.addEventListener('popstate', syncRoutes);
-    window.addEventListener('hashchange', syncRoutes);
-    return () => {
-      window.removeEventListener('popstate', syncRoutes);
-      window.removeEventListener('hashchange', syncRoutes);
-    };
-  }, []);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
@@ -178,6 +158,95 @@ function SchoolPlatform() {
   const galleryItems = dbGallery.length > 0 ? dbGallery : INITIAL_GALLERY;
   const partners = dbPartners.length > 0 ? dbPartners : INITIAL_PARTNERS;
 
+  // Sync route state cleanly whenever location changes (Back/Forward) or collections load
+  const syncStateFromLocation = useCallback(
+    (isPopNavigation: boolean) => {
+      const route = parseCurrentRoute();
+      if (route.isAdmin) {
+        setAdminOpen(true);
+        return;
+      }
+      if (isPopNavigation) {
+        setAdminOpen(false);
+        setPageView(route.pageView);
+        if (route.pageView === 'materials') {
+          setLibraryTab('materials');
+        } else if (route.pageView === 'library') {
+          setLibraryTab('books');
+        }
+      }
+
+      const matchedPost = route.postId
+        ? blogPosts.find((p) => p.id === route.postId) || null
+        : null;
+      const matchedProject = route.projectId
+        ? events.find((ev) => ev.id === route.projectId) || null
+        : null;
+      const matchedGallery = route.galleryId
+        ? galleryItems.find((g) => g.id === route.galleryId) || null
+        : null;
+      const matchedMaterial = route.materialId
+        ? materials.find((m) => m.id === route.materialId) || null
+        : null;
+      const matchedBook = route.bookId
+        ? books.find((b) => b.id === route.bookId) || null
+        : null;
+
+      if (route.postId && matchedPost) {
+        setSelectedPost(matchedPost);
+        setSelectedProject(null);
+        setSelectedGallery(null);
+        setSelectedMaterial(null);
+        setSelectedBook(null);
+      } else if (route.projectId && matchedProject) {
+        setSelectedProject(matchedProject);
+        setSelectedPost(null);
+        setSelectedGallery(null);
+        setSelectedMaterial(null);
+        setSelectedBook(null);
+      } else if (route.galleryId && matchedGallery) {
+        setSelectedGallery(matchedGallery);
+        setSelectedPost(null);
+        setSelectedProject(null);
+        setSelectedMaterial(null);
+        setSelectedBook(null);
+      } else if (route.materialId && matchedMaterial) {
+        setSelectedMaterial(matchedMaterial);
+        setSelectedPost(null);
+        setSelectedProject(null);
+        setSelectedGallery(null);
+        setSelectedBook(null);
+      } else if (route.bookId && matchedBook) {
+        setSelectedBook(matchedBook);
+        setSelectedPost(null);
+        setSelectedProject(null);
+        setSelectedGallery(null);
+        setSelectedMaterial(null);
+      } else if (isPopNavigation) {
+        setSelectedPost(null);
+        setSelectedProject(null);
+        setSelectedGallery(null);
+        setSelectedMaterial(null);
+        setSelectedBook(null);
+      }
+    },
+    [blogPosts, events, galleryItems, materials, books],
+  );
+
+  useEffect(() => {
+    syncStateFromLocation(false);
+  }, [syncStateFromLocation]);
+
+  useEffect(() => {
+    const onPopOrHash = () => syncStateFromLocation(true);
+    window.addEventListener('popstate', onPopOrHash);
+    window.addEventListener('hashchange', onPopOrHash);
+    return () => {
+      window.removeEventListener('popstate', onPopOrHash);
+      window.removeEventListener('hashchange', onPopOrHash);
+    };
+  }, [syncStateFromLocation]);
+
   const gaMeasurementId = resolveGaMeasurementId(settings.gaMeasurementId);
 
   // Sync dynamic SEO meta tags, OpenGraph, canonical URL, and Schema.org JSON-LD
@@ -187,11 +256,25 @@ function SchoolPlatform() {
       settings,
       selectedPost,
       selectedProject,
+      selectedGallery,
+      selectedMaterial,
+      selectedBook,
       adminOpen,
       events,
       pageView,
     });
-  }, [lang, settings, selectedPost, selectedProject, adminOpen, events, pageView]);
+  }, [
+    lang,
+    settings,
+    selectedPost,
+    selectedProject,
+    selectedGallery,
+    selectedMaterial,
+    selectedBook,
+    adminOpen,
+    events,
+    pageView,
+  ]);
 
   // Initialize Google Analytics 4 & record SPA page_view (excluded in /mmartveli admin view)
   useEffect(() => {
@@ -199,14 +282,20 @@ function SchoolPlatform() {
     const ready = initGoogleAnalytics(gaMeasurementId);
     if (!ready) return;
 
-    const baseRoute = pageView === 'home' ? '/' : `/${pageView}`;
-    const pagePath = selectedPost
-      ? `${baseRoute}?post=${encodeURIComponent(selectedPost.id)}&lang=${lang}`
-      : selectedProject
-        ? `${baseRoute}?project=${encodeURIComponent(selectedProject.id)}&lang=${lang}`
-        : `${baseRoute}?lang=${lang}`;
-    trackPageView(gaMeasurementId, pagePath, document.title);
-  }, [gaMeasurementId, lang, selectedPost, selectedProject, adminOpen, pageView]);
+    const currentPath =
+      window.location.pathname === '/mmartveli' ? '/' : window.location.pathname || '/';
+    trackPageView(gaMeasurementId, `${currentPath}?lang=${lang}`, document.title);
+  }, [
+    gaMeasurementId,
+    lang,
+    selectedPost,
+    selectedProject,
+    selectedGallery,
+    selectedMaterial,
+    selectedBook,
+    adminOpen,
+    pageView,
+  ]);
 
   // Track debounced search queries in GA4
   useEffect(() => {
@@ -219,30 +308,30 @@ function SchoolPlatform() {
     return () => window.clearTimeout(timer);
   }, [gaMeasurementId, searchQuery, adminOpen]);
 
-  // Deep-link shared blog article (?post=<id>) or project (?project=<id>)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const sharedPostId = params.get('post');
-    if (sharedPostId) {
-      const match = blogPosts.find((p) => p.id === sharedPostId);
-      if (match) {
-        setSelectedPost(match);
-      }
+  const pushPathIfChanged = (targetPath: string) => {
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (current !== targetPath) {
+      window.history.pushState({}, '', targetPath);
     }
-    const sharedProjectId = params.get('project');
-    if (sharedProjectId) {
-      const matchProj = events.find((ev) => ev.id === sharedProjectId);
-      if (matchProj) {
-        setSelectedProject(matchProj);
-      }
-    }
-  }, [blogPosts, events]);
+  };
 
   const openPageView = (nextView: PageView, sectionId?: string) => {
+    setSelectedPost(null);
+    setSelectedProject(null);
+    setSelectedGallery(null);
+    setSelectedMaterial(null);
+    setSelectedBook(null);
+
+    if (nextView === 'library') {
+      setLibraryTab('books');
+    } else if (nextView === 'materials') {
+      setLibraryTab('materials');
+    }
+
     if (nextView === 'home') {
-      if (pageView !== 'home') {
+      if (pageView !== 'home' || window.location.pathname !== '/') {
         setPageView('home');
-        window.history.pushState({}, '', sectionId ? `/#${sectionId}` : '/');
+        pushPathIfChanged(routePaths.home(sectionId));
         if (sectionId) {
           window.setTimeout(() => {
             document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
@@ -261,7 +350,7 @@ function SchoolPlatform() {
     }
 
     setPageView(nextView);
-    window.history.pushState({}, '', `/${nextView}`);
+    pushPathIfChanged(getPageViewPath(nextView));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -274,6 +363,81 @@ function SchoolPlatform() {
     trackSiteEvent('language_change', { language: nextLang });
   };
 
+  const handleSelectPost = (post: BlogPost | null) => {
+    setSelectedPost(post);
+    setSelectedProject(null);
+    setSelectedGallery(null);
+    setSelectedMaterial(null);
+    setSelectedBook(null);
+    if (post) {
+      pushPathIfChanged(routePaths.blogPost(post.id));
+    } else {
+      pushPathIfChanged(
+        pageView === 'home' ? routePaths.home('gallery-blog') : getPageViewPath(pageView),
+      );
+    }
+  };
+
+  const handleSelectProject = (project: SchoolEvent | null) => {
+    setSelectedProject(project);
+    setSelectedPost(null);
+    setSelectedGallery(null);
+    setSelectedMaterial(null);
+    setSelectedBook(null);
+    if (project) {
+      pushPathIfChanged(routePaths.project(project.id));
+    } else {
+      pushPathIfChanged(
+        pageView === 'home' ? routePaths.home('events-projects') : getPageViewPath(pageView),
+      );
+    }
+  };
+
+  const handleSelectGallery = (item: GalleryItem | null) => {
+    setSelectedGallery(item);
+    setSelectedPost(null);
+    setSelectedProject(null);
+    setSelectedMaterial(null);
+    setSelectedBook(null);
+    if (item) {
+      pushPathIfChanged(routePaths.galleryItem(item.id));
+    } else {
+      pushPathIfChanged(
+        pageView === 'home' ? routePaths.home('gallery-blog') : getPageViewPath(pageView),
+      );
+    }
+  };
+
+  const handleSelectMaterial = (material: ElectronicMaterial | null) => {
+    setSelectedMaterial(material);
+    setSelectedPost(null);
+    setSelectedProject(null);
+    setSelectedGallery(null);
+    setSelectedBook(null);
+    if (material) {
+      pushPathIfChanged(routePaths.material(material.id));
+    } else {
+      pushPathIfChanged(
+        pageView === 'home' ? routePaths.home('library-materials') : getPageViewPath(pageView),
+      );
+    }
+  };
+
+  const handleSelectBook = (book: Book | null) => {
+    setSelectedBook(book);
+    setSelectedPost(null);
+    setSelectedProject(null);
+    setSelectedGallery(null);
+    setSelectedMaterial(null);
+    if (book) {
+      pushPathIfChanged(routePaths.book(book.id));
+    } else {
+      pushPathIfChanged(
+        pageView === 'home' ? routePaths.home('library-materials') : getPageViewPath(pageView),
+      );
+    }
+  };
+
   const handleSelectSearchHit = (hit: SearchHit) => {
     trackSiteEvent('select_content', {
       content_type: hit.kind,
@@ -283,25 +447,37 @@ function SchoolPlatform() {
       scrollToSection('school-program');
     } else if (hit.kind === 'event') {
       if (hit.itemRef) {
-        setSelectedProject(hit.itemRef as SchoolEvent);
+        handleSelectProject(hit.itemRef as SchoolEvent);
       } else {
         scrollToSection('events-projects');
       }
     } else if (hit.kind === 'book') {
-      setLibraryTab('books');
-      scrollToSection('library-materials');
+      if (hit.itemRef) {
+        handleSelectBook(hit.itemRef as Book);
+      } else {
+        setLibraryTab('books');
+        scrollToSection('library-materials');
+      }
     } else if (hit.kind === 'material') {
-      setLibraryTab('materials');
-      scrollToSection('library-materials');
+      if (hit.itemRef) {
+        handleSelectMaterial(hit.itemRef as ElectronicMaterial);
+      } else {
+        setLibraryTab('materials');
+        scrollToSection('library-materials');
+      }
     } else if (hit.kind === 'blog' && hit.itemRef) {
-      setSelectedPost(hit.itemRef as BlogPost);
+      handleSelectPost(hit.itemRef as BlogPost);
     }
   };
 
-  const handleSharePost = async (post: BlogPost) => {
-    const shareUrl = `${window.location.origin}/?post=${encodeURIComponent(post.id)}#gallery-blog`;
-    const title = pickLocalized(post as unknown as Record<string, unknown>, 'title', lang);
-    trackSiteEvent('share', { content_type: 'blog_post', item_id: post.id });
+  const shareUrlWithFallback = async (
+    shareUrl: string,
+    title: string,
+    copiedMessage: string,
+    contentType: string,
+    itemId: string,
+  ) => {
+    trackSiteEvent('share', { content_type: contentType, item_id: itemId });
     if (navigator.share) {
       try {
         await navigator.share({ title, url: shareUrl });
@@ -312,31 +488,56 @@ function SchoolPlatform() {
     }
     try {
       await navigator.clipboard.writeText(shareUrl);
-      pushToast('success', t.shareLinkCopied);
+      pushToast('success', copiedMessage);
     } catch {
       pushToast('info', shareUrl);
     }
   };
 
-  const handleShareEvent = async (project: SchoolEvent) => {
-    const shareUrl = `${window.location.origin}/?project=${encodeURIComponent(project.id)}#events-projects`;
-    const title = pickLocalized(project as unknown as Record<string, unknown>, 'title', lang);
-    trackSiteEvent('share', { content_type: 'project', item_id: project.id });
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url: shareUrl });
-        return;
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      pushToast('success', t.projectShareCopied);
-    } catch {
-      pushToast('info', shareUrl);
-    }
-  };
+  const handleSharePost = (post: BlogPost) =>
+    shareUrlWithFallback(
+      `${window.location.origin}${routePaths.blogPost(post.id)}`,
+      pickLocalized(post as unknown as Record<string, unknown>, 'title', lang),
+      t.shareLinkCopied,
+      'blog_post',
+      post.id,
+    );
+
+  const handleShareEvent = (project: SchoolEvent) =>
+    shareUrlWithFallback(
+      `${window.location.origin}${routePaths.project(project.id)}`,
+      pickLocalized(project as unknown as Record<string, unknown>, 'title', lang),
+      t.projectShareCopied,
+      'project',
+      project.id,
+    );
+
+  const handleShareGallery = (item: GalleryItem) =>
+    shareUrlWithFallback(
+      `${window.location.origin}${routePaths.galleryItem(item.id)}`,
+      pickLocalized(item as unknown as Record<string, unknown>, 'title', lang),
+      t.shareGalleryCopied,
+      'gallery',
+      item.id,
+    );
+
+  const handleShareMaterial = (material: ElectronicMaterial) =>
+    shareUrlWithFallback(
+      `${window.location.origin}${routePaths.material(material.id)}`,
+      pickLocalized(material as unknown as Record<string, unknown>, 'title', lang),
+      t.materialShareCopied,
+      'material',
+      material.id,
+    );
+
+  const handleShareBook = (book: Book) =>
+    shareUrlWithFallback(
+      `${window.location.origin}${routePaths.book(book.id)}`,
+      pickLocalized(book as unknown as Record<string, unknown>, 'title', lang),
+      t.bookShareCopied,
+      'book',
+      book.id,
+    );
 
   const handleCloseAdmin = () => {
     setAdminOpen(false);
@@ -345,25 +546,16 @@ function SchoolPlatform() {
     }
   };
 
-  const handleSelectPost = (post: BlogPost | null) => {
-    setSelectedPost(post);
-    if (!post) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('post')) {
-        window.history.replaceState({}, '', `${window.location.pathname}#gallery-blog`);
-      }
+  const handleFullLibraryTabChange = (tab: 'books' | 'materials') => {
+    setLibraryTab(tab);
+    if (pageView === 'library' || pageView === 'materials') {
+      const nextView = tab === 'materials' ? 'materials' : 'library';
+      setPageView(nextView);
+      pushPathIfChanged(getPageViewPath(nextView));
     }
   };
 
-  const handleSelectProject = (project: SchoolEvent | null) => {
-    setSelectedProject(project);
-    if (!project) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('project')) {
-        window.history.replaceState({}, '', `${window.location.pathname}#events-projects`);
-      }
-    }
-  };
+  const isLibraryOrMaterialsView = pageView === 'library' || pageView === 'materials';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-x-hidden">
@@ -374,15 +566,19 @@ function SchoolPlatform() {
         onGoHome={() => openPageView('home')}
       />
 
-      {pageView === 'library' ? (
+      {isLibraryOrMaterialsView ? (
         <main className="flex-1 flex flex-col">
           <FullLibraryPage
             lang={lang}
             books={books}
             materials={materials}
-            activeTab={libraryTab}
-            onTabChange={setLibraryTab}
+            activeTab={pageView === 'materials' ? 'materials' : libraryTab}
+            onTabChange={handleFullLibraryTabChange}
             onReserveBook={setBookToReserve}
+            onSelectBook={handleSelectBook}
+            onShareBook={handleShareBook}
+            onSelectMaterial={handleSelectMaterial}
+            onShareMaterial={handleShareMaterial}
             onBackHome={() => openPageView('home')}
           />
         </main>
@@ -403,6 +599,15 @@ function SchoolPlatform() {
             events={events}
             onSelectEvent={handleSelectProject}
             onShareEvent={handleShareEvent}
+            onBackHome={() => openPageView('home')}
+          />
+        </main>
+      ) : pageView === 'gallery' ? (
+        <main className="flex-1 flex flex-col">
+          <FullGalleryPage
+            lang={lang}
+            galleryItems={galleryItems}
+            onSelectGallery={handleSelectGallery}
             onBackHome={() => openPageView('home')}
           />
         </main>
@@ -429,7 +634,6 @@ function SchoolPlatform() {
             events={events}
             searchQuery={searchQuery}
             onSelectEvent={handleSelectProject}
-            onShareEvent={handleShareEvent}
             onOpenFullProjects={() => openPageView('projects')}
           />
 
@@ -441,7 +645,11 @@ function SchoolPlatform() {
             activeTab={libraryTab}
             onTabChange={setLibraryTab}
             onReserveBook={setBookToReserve}
+            onSelectBook={handleSelectBook}
+            onSelectMaterial={handleSelectMaterial}
+            onShareMaterial={handleShareMaterial}
             onOpenFullLibrary={() => openPageView('library')}
+            onOpenFullMaterials={() => openPageView('materials')}
           />
 
           <GalleryAndBlogSection
@@ -452,6 +660,8 @@ function SchoolPlatform() {
             onSelectPost={handleSelectPost}
             onSharePost={handleSharePost}
             onOpenFullBlog={() => openPageView('blog')}
+            onSelectGallery={handleSelectGallery}
+            onOpenFullGallery={() => openPageView('gallery')}
           />
 
           <PartnersAndFormsSection
@@ -464,7 +674,14 @@ function SchoolPlatform() {
         </main>
       )}
 
-      <Footer lang={lang} settings={settings} onNavigate={scrollToSection} />
+      <Footer
+        lang={lang}
+        settings={settings}
+        onNavigate={scrollToSection}
+        onOpenProjects={() => openPageView('projects')}
+        onOpenLibrary={() => openPageView('library')}
+        onOpenBlog={() => openPageView('blog')}
+      />
 
       <BlogReaderModal
         lang={lang}
@@ -478,6 +695,28 @@ function SchoolPlatform() {
         project={selectedProject}
         onClose={() => handleSelectProject(null)}
         onShare={handleShareEvent}
+      />
+
+      <GalleryReaderModal
+        lang={lang}
+        item={selectedGallery}
+        onClose={() => handleSelectGallery(null)}
+        onShare={handleShareGallery}
+      />
+
+      <MaterialReaderModal
+        lang={lang}
+        material={selectedMaterial}
+        onClose={() => handleSelectMaterial(null)}
+        onShare={handleShareMaterial}
+      />
+
+      <BookReaderModal
+        lang={lang}
+        book={selectedBook}
+        onClose={() => handleSelectBook(null)}
+        onReserve={(b) => setBookToReserve(b)}
+        onShare={handleShareBook}
       />
 
       <BookReservationModal
@@ -513,7 +752,10 @@ function SchoolPlatform() {
           adminOpen ||
           Boolean(bookToReserve) ||
           Boolean(selectedPost) ||
-          Boolean(selectedProject)
+          Boolean(selectedProject) ||
+          Boolean(selectedGallery) ||
+          Boolean(selectedMaterial) ||
+          Boolean(selectedBook)
         }
       />
 

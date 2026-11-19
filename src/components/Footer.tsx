@@ -2,20 +2,37 @@ import React from 'react';
 import { IMAGES } from '../data/initialContent';
 import { TRANSLATIONS } from '../locales';
 import { Language, SchoolSettings } from '../types';
+import { routePaths } from '../utils/routing';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface FooterProps {
   lang: Language;
   settings: SchoolSettings;
   onNavigate: (sectionId: string) => void;
+  onOpenProjects?: () => void;
+  onOpenLibrary?: () => void;
+  onOpenBlog?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) => {
+export const Footer: React.FC<FooterProps> = ({
+  lang,
+  settings,
+  onNavigate,
+  onOpenProjects,
+  onOpenLibrary,
+  onOpenBlog,
+}) => {
   const t = TRANSLATIONS[lang];
   const facebookUrl = settings.facebookUrl || 'https://www.facebook.com/ilia.martali.skola';
   const youtubeUrl = settings.youtubeUrl || 'https://www.youtube.com/@iliamartaliskola';
   const addressDisplay = settings.address || t.addressValue;
   const phoneDisplay = settings.phone || t.phoneValue;
+
+  const handleLinkClick = (e: React.MouseEvent, fn: () => void) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    fn();
+  };
 
   return (
     <footer className="bg-[#F4EFE6] py-12 border-t border-[#E5DDD0]">
@@ -37,34 +54,46 @@ export const Footer: React.FC<FooterProps> = ({ lang, settings, onNavigate }) =>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs font-medium text-[#57534E]">
-            <button
-              type="button"
-              onClick={() => onNavigate('school-program')}
-              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            <a
+              href="/#school-program"
+              onClick={(e) => handleLinkClick(e, () => onNavigate('school-program'))}
+              className="hover:text-[#8B1E24] py-1"
             >
               {t.navSchool}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('events-projects')}
-              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            </a>
+            <a
+              href={routePaths.projects()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenProjects ? onOpenProjects() : onNavigate('events-projects'),
+                )
+              }
+              className="hover:text-[#8B1E24] py-1"
             >
               {t.navProjects}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('library-materials')}
-              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            </a>
+            <a
+              href={routePaths.library()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenLibrary ? onOpenLibrary() : onNavigate('library-materials'),
+                )
+              }
+              className="hover:text-[#8B1E24] py-1"
             >
               {t.navLibrary}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('gallery-blog')}
-              className="hover:text-[#8B1E24] cursor-pointer py-1"
+            </a>
+            <a
+              href={routePaths.blog()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenBlog ? onOpenBlog() : onNavigate('gallery-blog'),
+                )
+              }
+              className="hover:text-[#8B1E24] py-1"
             >
               {t.navGalleryBlog}
-            </button>
+            </a>
             <a
               href={facebookUrl}
               target="_blank"

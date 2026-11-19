@@ -1,22 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
+  Archive,
   ArrowLeft,
   BookOpen,
   Building2,
   Calendar,
   CheckCircle2,
+  Copy,
   Database,
+  ExternalLink,
   FileText,
   Globe,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
   LogOut,
   Mail,
   Pencil,
   Plus,
+  Reply,
   Settings,
   ShieldCheck,
   Trash2,
+  Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { IMAGES } from '../data/initialContent';
 import { auth, googleProvider } from '../firebase';
@@ -58,6 +67,7 @@ import {
   StudentRegistration,
 } from '../types';
 import { isValidGaMeasurementId } from '../utils/analytics';
+import { checkImgbbStatus, uploadImageToImgbb } from '../utils/imgbb';
 import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
@@ -84,6 +94,7 @@ type AdminTab =
   | 'events'
   | 'blog'
   | 'registrations'
+  | 'messages'
   | 'community'
   | 'partners'
   | 'settings';
@@ -149,6 +160,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [reservations, setReservations] = useState<BookReservation[]>([]);
   const [registrations, setRegistrations] = useState<StudentRegistration[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [messageFilter, setMessageFilter] = useState<'all' | ContactMessage['status']>('all');
+  const [replyingMessageId, setReplyingMessageId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [seeding, setSeeding] = useState(false);
 
   // Settings Form Draft
@@ -202,7 +216,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [galTitle, setGalTitle] = useState<LocalizedField>(EMPTY_LOC);
   const [galCat, setGalCat] = useState<GalleryItem['category']>('school');
   const [galDate, setGalDate] = useState('');
-  const [galUrl, setGalUrl] = useState<string>(IMAGES.culturalWorkshop);
+  const [galImages, setGalImages] = useState<string[]>([]);
+  const [galManualUrl, setGalManualUrl] = useState('');
+  const [galUploadProgress, setGalUploadProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
 
   // Add/Edit Partner Form
   const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
@@ -213,9 +231,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [savingPartner, setSavingPartner] = useState(false);
   const [seedingPartners, setSeedingPartners] = useState(false);
   const [preserveStarterPartners, setPreserveStarterPartners] = useState(true);
+  const [imgbbReady, setImgbbReady] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!isOpen || !isAuthorizedAdmin) return;
+
+    let cancelled = false;
+    void checkImgbbStatus().then((ready) => {
+      if (!cancelled) setImgbbReady(ready);
+    });
 
     const unsubRes = subscribeAdminCollection<BookReservation>(
       'bookReservations',
@@ -234,6 +258,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     );
 
     return () => {
+      cancelled = true;
       unsubRes();
       unsubReg();
       unsubMsg();
@@ -289,7 +314,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setGalTitle(EMPTY_LOC);
     setGalCat('school');
     setGalDate('');
-    setGalUrl(IMAGES.culturalWorkshop);
+    setGalImages([]);
+    setGalManualUrl('');
   };
 
   const resetPartnerForm = () => {
@@ -370,6 +396,46 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const pendingReservationsCount = reservations.filter((r) => r.status === 'pending').length;
   const newRegistrationsCount = registrations.filter((r) => r.status === 'new').length;
   const unreadMessagesCount = messages.filter((m) => m.status === 'unread').length;
+
+  const buildReplySubject = (m: ContactMessage) => {
+    const subj = (m.subject || '').trim();
+    if (!subj) return 'Re: წმ. ილია მართლის სკოლა';
+    return /^re:/i.test(subj) ? subj : `Re: ${subj}`;
+  };
+
+  const buildReplyBody = (m: ContactMessage, customReply?: string) => {
+    const replyPart = (customReply || '').trim();
+    const greeting = `გამარჯობა ${m.senderName},\n\n`;
+    const quote = `\n\n--- ${m.senderName} (${m.email}) ---\n${m.message}`;
+    return replyPart ? `${replyPart}${quote}` : `${greeting}${quote}`;
+  };
+
+  const buildGmailReplyUrl = (m: ContactMessage, customReply?: string) => {
+    const params = new URLSearchParams({
+      view: 'cm',
+      fs: '1',
+      to: m.email,
+      su: buildReplySubject(m),
+      body: buildReplyBody(m, customReply),
+    });
+    return `https://mail.google.com/mail/?${params.toString()}`;
+  };
+
+  const buildMailtoReplyUrl = (m: ContactMessage, customReply?: string) => {
+    const subject = encodeURIComponent(buildReplySubject(m));
+    const body = encodeURIComponent(buildReplyBody(m, customReply));
+    return `mailto:${encodeURIComponent(m.email)}?subject=${subject}&body=${body}`;
+  };
+
+  const markMessageReadOnReply = (m: ContactMessage) => {
+    if (m.status === 'unread') {
+      updateContactMessageStatus(m.id, 'read').catch(() => {});
+    }
+  };
+
+  const filteredMessages = messages.filter((m) =>
+    messageFilter === 'all' ? true : m.status === messageFilter,
+  );
 
   return (
     <div
@@ -514,9 +580,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         icon: Users,
                       },
                       {
-                        key: 'community',
-                        label: `${t.adminTabCommunity} (${unreadMessagesCount})`,
+                        key: 'messages',
+                        label: `${t.adminTabMessages} (${unreadMessagesCount})`,
                         icon: Mail,
+                      },
+                      {
+                        key: 'community',
+                        label: `${t.adminTabCommunity} (${galleryInDb.length})`,
+                        icon: ImageIcon,
                       },
                       {
                         key: 'partners',
@@ -1642,71 +1713,273 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 5: Gallery & Contact Messages */}
-              {activeTab === 'community' && (
-                <div className="space-y-8">
-                  <div className="bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs text-[#57534E]">
-                      პარტნიორების დამატება და მართვა გადატანილია ცალკე ჩანართში უფრო მოსახერხებელი მუშაობისთვის.
+              {/* TAB 5: Incoming Contact Messages (Dedicated Menu + Reply Tools) */}
+              {activeTab === 'messages' && (
+                <div className="space-y-5">
+                  <div className="bg-[#FBF3E0] border border-[#C58B17]/40 rounded-xl p-4 flex items-start gap-3">
+                    <Reply className="w-5 h-5 text-[#8B1E24] shrink-0 mt-0.5" />
+                    <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed">
+                      {t.messagesReplyGuide}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('partners')}
-                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#8B1E24] bg-white border border-[#E5DDD0] rounded-lg hover:border-[#8B1E24] cursor-pointer"
-                    >
-                      <Building2 className="w-3.5 h-3.5" />
-                      <span>{t.adminTabPartners} ({partnersInDb.length})</span>
-                    </button>
                   </div>
 
-                  <div>
-                    <h4 className="font-display text-base font-semibold text-[#1C1917] mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="font-display text-lg font-semibold text-[#1C1917]">
                       საკონტაქტო წერილები ({messages.length})
                     </h4>
-                    <div className="space-y-2">
-                      {messages.map((m) => (
-                        <div
-                          key={m.id}
-                          className="bg-white border border-[#E5DDD0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+
+                    <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg">
+                      {(
+                        [
+                          { key: 'all', label: `${t.messagesFilterAll} (${messages.length})` },
+                          {
+                            key: 'unread',
+                            label: `${t.messagesFilterUnread} (${messages.filter((m) => m.status === 'unread').length})`,
+                          },
+                          {
+                            key: 'read',
+                            label: `${t.messagesFilterRead} (${messages.filter((m) => m.status === 'read').length})`,
+                          },
+                          {
+                            key: 'archived',
+                            label: `${t.messagesFilterArchived} (${messages.filter((m) => m.status === 'archived').length})`,
+                          },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setMessageFilter(tab.key)}
+                          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                            messageFilter === tab.key
+                              ? 'bg-white text-[#8B1E24] shadow-xs'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
                         >
-                          <div>
-                            <div className="text-xs text-[#57534E]">
-                              <span className="font-semibold text-[#8B1E24]">{m.status}</span> ·{' '}
-                              {m.senderName} ({m.email}) {m.phone ? `· ${m.phone}` : ''}
-                            </div>
-                            <p className="text-sm font-semibold text-[#1C1917]">{m.subject}</p>
-                            <p className="text-xs text-[#57534E] mt-1">{m.message}</p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateContactMessageStatus(m.id, 'read')
-                                  .then(() => onSuccess('წერილი მონიშნულია წაკითხულად'))
-                                  .catch((e) => onError(String(e)))
-                              }
-                              className="min-h-[38px] px-3 py-1.5 text-xs bg-[#F3EDE2] rounded-lg cursor-pointer"
-                            >
-                              წაკითხულია
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                adminDeleteDoc('contactMessages', m.id)
-                                  .then(() => onSuccess('წერილი წაიშალა'))
-                                  .catch((e) => onError(String(e)))
-                              }
-                              className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
+                          {tab.label}
+                        </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="pt-6 border-t border-[#E5DDD0]">
+                  {filteredMessages.length === 0 ? (
+                    <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-sm text-[#57534E]">
+                      {t.messagesEmpty}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredMessages.map((m) => {
+                        const isComposerOpen = replyingMessageId === m.id;
+                        const draftText = replyDrafts[m.id] || '';
+                        const gmailHref = buildGmailReplyUrl(m, draftText);
+                        const mailtoHref = buildMailtoReplyUrl(m, draftText);
+
+                        return (
+                          <div
+                            key={m.id}
+                            className={`bg-white border rounded-xl p-4 sm:p-5 space-y-4 ${
+                              m.status === 'unread' ? 'border-[#8B1E24]/45' : 'border-[#E5DDD0]'
+                            }`}
+                          >
+                            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                              <div className="space-y-1.5 min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                                  <span
+                                    className={`font-semibold uppercase px-2 py-0.5 rounded ${
+                                      m.status === 'unread'
+                                        ? 'bg-[#8B1E24]/10 text-[#8B1E24]'
+                                        : m.status === 'read'
+                                          ? 'bg-emerald-50 text-emerald-800'
+                                          : 'bg-[#F3EDE2] text-[#57534E]'
+                                    }`}
+                                  >
+                                    {m.status === 'unread'
+                                      ? t.messagesFilterUnread
+                                      : m.status === 'read'
+                                        ? t.messagesFilterRead
+                                        : t.messagesFilterArchived}
+                                  </span>
+                                  <span className="font-medium text-[#1C1917]">{m.senderName}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <a
+                                    href={mailtoHref}
+                                    onClick={() => markMessageReadOnReply(m)}
+                                    className="text-[#8B1E24] hover:underline break-all"
+                                  >
+                                    {m.email}
+                                  </a>
+                                  {m.phone && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <a
+                                        href={`tel:${m.phone.replace(/\s+/g, '')}`}
+                                        className="tabular-nums hover:text-[#1C1917]"
+                                      >
+                                        {m.phone}
+                                      </a>
+                                    </>
+                                  )}
+                                </div>
+
+                                <h5 className="font-display text-base font-semibold text-[#1C1917]">
+                                  {m.subject}
+                                </h5>
+                                <p className="text-sm text-[#57534E] leading-relaxed whitespace-pre-line">
+                                  {m.message}
+                                </p>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReplyingMessageId((prev) => (prev === m.id ? null : m.id))
+                                  }
+                                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                                    isComposerOpen
+                                      ? 'bg-[#1C1917] text-white'
+                                      : 'bg-[#8B1E24] hover:bg-[#70161B] text-white'
+                                  }`}
+                                >
+                                  <Reply className="w-3.5 h-3.5" />
+                                  <span>{t.replyComposerBtn}</span>
+                                </button>
+
+                                <a
+                                  href={gmailHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => markMessageReadOnReply(m)}
+                                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#1C1917] bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] rounded-lg transition-colors"
+                                >
+                                  <span>{t.replyGmailBtn}</span>
+                                  <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
+                                </a>
+
+                                <a
+                                  href={mailtoHref}
+                                  onClick={() => markMessageReadOnReply(m)}
+                                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors"
+                                >
+                                  <Mail className="w-3.5 h-3.5 text-[#8B1E24]" />
+                                  <span>{t.replyMailAppBtn}</span>
+                                </a>
+
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(m.email);
+                                      onSuccess(`${t.emailCopiedMsg} ${m.email}`);
+                                    } catch {
+                                      onError(m.email);
+                                    }
+                                  }}
+                                  title={t.copyEmailBtn}
+                                  aria-label={`${t.copyEmailBtn}: ${m.email}`}
+                                  className="w-9 h-9 flex items-center justify-center rounded-lg border border-[#E5DDD0] bg-white text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+
+                                {m.status === 'unread' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateContactMessageStatus(m.id, 'read')
+                                        .then(() => onSuccess('წერილი მონიშნულია წაკითხულად'))
+                                        .catch((e) => onError(String(e)))
+                                    }
+                                    className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-emerald-50 text-emerald-800 hover:bg-emerald-100 rounded-lg cursor-pointer"
+                                  >
+                                    {t.markReadBtn}
+                                  </button>
+                                )}
+
+                                {m.status !== 'archived' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateContactMessageStatus(m.id, 'archived')
+                                        .then(() => onSuccess('წერილი გადატანილია არქივში'))
+                                        .catch((e) => onError(String(e)))
+                                    }
+                                    title={t.archiveMessageBtn}
+                                    aria-label={t.archiveMessageBtn}
+                                    className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                                  >
+                                    <Archive className="w-4 h-4" />
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    adminDeleteDoc('contactMessages', m.id)
+                                      .then(() => onSuccess('წერილი წაიშალა'))
+                                      .catch((e) => onError(String(e)))
+                                  }
+                                  aria-label="Delete message"
+                                  className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {isComposerOpen && (
+                              <div className="pt-3 border-t border-[#E5DDD0] space-y-3 bg-[#FBF9F5] rounded-lg p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+                                  <span>
+                                    ადრესატი: <strong className="text-[#1C1917]">{m.email}</strong> · თემა:{' '}
+                                    <strong className="text-[#1C1917]">{buildReplySubject(m)}</strong>
+                                  </span>
+                                </div>
+
+                                <textarea
+                                  rows={4}
+                                  value={draftText}
+                                  onChange={(e) =>
+                                    setReplyDrafts((prev) => ({ ...prev, [m.id]: e.target.value }))
+                                  }
+                                  placeholder={t.replyPlaceholder}
+                                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24] resize-y"
+                                />
+
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                  <a
+                                    href={gmailHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => markMessageReadOnReply(m)}
+                                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors"
+                                  >
+                                    <span>{t.replyGmailBtn}</span>
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                  <a
+                                    href={mailtoHref}
+                                    onClick={() => markMessageReadOnReply(m)}
+                                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors"
+                                  >
+                                    <Mail className="w-3.5 h-3.5 text-[#8B1E24]" />
+                                    <span>{t.replyMailAppBtn}</span>
+                                  </a>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 6: Photo Gallery Management */}
+              {activeTab === 'community' && (
+                <div className="space-y-6">
+                  <div>
                     {/* Gallery Management */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                       <form
@@ -1714,8 +1987,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           e.preventDefault();
                           const resolvedTitleKa =
                             galTitle.ka.trim() || galTitle.es.trim() || galTitle.eu.trim();
-                          if (!resolvedTitleKa) {
-                            onError(t.validationRequired);
+                          const cleanImages = galImages
+                            .map((u) => u.trim())
+                            .filter(Boolean)
+                            .slice(0, MAX_LENGTHS.maxGalleryImages);
+                          if (!resolvedTitleKa || !galDate.trim() || cleanImages.length === 0) {
+                            onError(
+                              cleanImages.length === 0
+                                ? 'გთხოვთ ატვირთოთ ან დაამატოთ მინიმუმ ერთი ფოტო.'
+                                : t.validationRequired,
+                            );
                             return;
                           }
                           try {
@@ -1726,9 +2007,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 titleEu: galTitle.eu,
                                 category: galCat,
                                 dateLabel: galDate,
-                                imageUrl: galUrl,
+                                imageUrl: cleanImages[0],
+                                images: cleanImages,
                               });
-                              onSuccess('ფოტო განახლდა');
+                              onSuccess('ფოტოალბომი განახლდა');
                             } else {
                               await adminCreateGalleryItem({
                                 titleKa: resolvedTitleKa,
@@ -1736,10 +2018,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 titleEu: galTitle.eu,
                                 category: galCat,
                                 dateLabel: galDate,
-                                imageUrl: galUrl,
+                                imageUrl: cleanImages[0],
+                                images: cleanImages,
                                 isPublished: true,
                               });
-                              onSuccess('ფოტო დაემატა გალერეას');
+                              onSuccess('ფოტოალბომი დაემატა გალერეას');
                             }
                             resetGalleryForm();
                           } catch (err) {
@@ -1751,7 +2034,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="font-display text-base font-semibold text-[#1C1917]">
                             {editingGalleryId
-                              ? 'ფოტოს რედაქტირება'
+                              ? 'ალბომის / ფოტოების რედაქტირება'
                               : `ფოტოგალერეის შევსება (${galleryInDb.length})`}
                           </h4>
                           {editingGalleryId && (
@@ -1768,7 +2051,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-medium text-[#57534E]">
-                              ფოტოს აღწერა ({LANG_LABEL[editLang]}) *
+                              ალბომის / ფოტოების სათაური ({LANG_LABEL[editLang]}) *
                             </span>
                             <LangDots values={galTitle} activeLang={editLang} />
                           </div>
@@ -1776,7 +2059,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             type="text"
                             required={!hasAnyValue(galTitle)}
                             maxLength={MAX_LENGTHS.title}
-                            placeholder={`ფოტოს სათაური (${editLang.toUpperCase()})`}
+                            placeholder={`სათაური (${editLang.toUpperCase()})`}
                             value={galTitle[editLang]}
                             onChange={(e) =>
                               setGalTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
@@ -1806,65 +2089,259 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                           />
                         </div>
-                        <ImageUploadField
-                          lang={lang}
-                          label="გალერეის ფოტო *"
-                          required
-                          value={galUrl}
-                          onChange={setGalUrl}
-                          onUploadSuccess={onSuccess}
-                          onUploadError={onError}
-                        />
+
+                        {/* Multi-Photo Uploader */}
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-[#57534E]">
+                              ფოტოები ({galImages.length} / {MAX_LENGTHS.maxGalleryImages}) *
+                            </span>
+                            <span className="text-[11px] text-[#57534E]">
+                              შეგიძლიათ აირჩიოთ რამდენიმე ფოტო ერთდროულად
+                            </span>
+                          </div>
+
+                          <div className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-xl p-3 space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label
+                                htmlFor="gallery-multi-upload"
+                                className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                                  galUploadProgress
+                                    ? 'bg-[#EAE1D2] text-[#57534E] cursor-wait'
+                                    : 'bg-[#8B1E24] hover:bg-[#70161B] text-white'
+                                }`}
+                              >
+                                {galUploadProgress ? (
+                                  <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    <span>
+                                      იტვირთება ({galUploadProgress.done}/{galUploadProgress.total})
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Upload className="w-4 h-4" />
+                                    <span>რამდენიმე ფოტოს ატვირთვა</span>
+                                  </>
+                                )}
+                              </label>
+                              <input
+                                id="gallery-multi-upload"
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={
+                                  Boolean(galUploadProgress) ||
+                                  galImages.length >= MAX_LENGTHS.maxGalleryImages
+                                }
+                                onChange={async (e) => {
+                                  const files = Array.from(e.target.files || []);
+                                  e.target.value = '';
+                                  if (files.length === 0) return;
+
+                                  const remaining =
+                                    MAX_LENGTHS.maxGalleryImages - galImages.length;
+                                  const batch = files.slice(0, Math.max(0, remaining));
+                                  if (batch.length === 0) {
+                                    onError(
+                                      `მაქსიმუმ ${MAX_LENGTHS.maxGalleryImages} ფოტოს დამატება შეიძლება`,
+                                    );
+                                    return;
+                                  }
+
+                                  setGalUploadProgress({ done: 0, total: batch.length });
+                                  const addedUrls: string[] = [];
+                                  try {
+                                    for (let i = 0; i < batch.length; i++) {
+                                      const url = await uploadImageToImgbb(batch[i]);
+                                      addedUrls.push(url);
+                                      setGalUploadProgress({ done: i + 1, total: batch.length });
+                                    }
+                                    setGalImages((prev) => {
+                                      const seen = new Set(prev);
+                                      const merged = [...prev];
+                                      for (const u of addedUrls) {
+                                        if (!seen.has(u) && merged.length < MAX_LENGTHS.maxGalleryImages) {
+                                          seen.add(u);
+                                          merged.push(u);
+                                        }
+                                      }
+                                      return merged;
+                                    });
+                                    onSuccess(`აიტვირთა ${addedUrls.length} ფოტო ImgBB-ზე!`);
+                                    setImgbbReady(true);
+                                  } catch (err) {
+                                    if (addedUrls.length > 0) {
+                                      setGalImages((prev) => [...prev, ...addedUrls]);
+                                    }
+                                    onError(
+                                      err instanceof Error ? err.message : t.uploadErrorMsg,
+                                    );
+                                  } finally {
+                                    setGalUploadProgress(null);
+                                  }
+                                }}
+                                className="sr-only"
+                              />
+                              {imgbbReady === false && (
+                                <span className="text-[11px] text-[#8B1E24]">
+                                  {t.imgbbMissingKeyHint}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                maxLength={MAX_LENGTHS.url}
+                                placeholder="ან ჩასვით ფოტოს ბმული (https://...)"
+                                value={galManualUrl}
+                                onChange={(e) => setGalManualUrl(e.target.value)}
+                                className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm bg-white border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const clean = galManualUrl.trim();
+                                  if (!clean) return;
+                                  if (galImages.length >= MAX_LENGTHS.maxGalleryImages) {
+                                    onError(
+                                      `მაქსიმუმ ${MAX_LENGTHS.maxGalleryImages} ფოტოს დამატება შეიძლება`,
+                                    );
+                                    return;
+                                  }
+                                  if (!galImages.includes(clean)) {
+                                    setGalImages((prev) => [...prev, clean]);
+                                  }
+                                  setGalManualUrl('');
+                                }}
+                                className="min-h-[38px] px-3 py-2 text-xs font-semibold text-[#8B1E24] bg-white border border-[#E5DDD0] hover:border-[#8B1E24] rounded-lg cursor-pointer shrink-0"
+                              >
+                                დამატება
+                              </button>
+                            </div>
+
+                            {galImages.length > 0 && (
+                              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 pt-1">
+                                {galImages.map((url, idx) => (
+                                  <div
+                                    key={`${url}-${idx}`}
+                                    className="relative group aspect-[4/3] rounded-lg overflow-hidden border border-[#E5DDD0] bg-[#F3EDE2]"
+                                  >
+                                    <img
+                                      src={url}
+                                      alt={`Gallery ${idx + 1}`}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                    {idx === 0 ? (
+                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-[#8B1E24] text-white text-[10px] font-semibold">
+                                        მთავარი
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setGalImages((prev) => {
+                                            const next = prev.filter((_, i) => i !== idx);
+                                            return [url, ...next];
+                                          })
+                                        }
+                                        className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] hover:bg-[#8B1E24] cursor-pointer"
+                                      >
+                                        მთავარად
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      aria-label="Remove photo"
+                                      onClick={() =>
+                                        setGalImages((prev) => prev.filter((_, i) => i !== idx))
+                                      }
+                                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 hover:bg-[#8B1E24] text-white flex items-center justify-center cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
                         <button
                           type="submit"
-                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                          disabled={Boolean(galUploadProgress)}
+                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer"
                         >
-                          {editingGalleryId ? t.saveChangesBtn : 'ფოტოს დამატება'}
+                          {editingGalleryId ? t.saveChangesBtn : 'ალბომის / ფოტოების დამატება'}
                         </button>
                       </form>
 
                       <div className="lg:col-span-5 space-y-2.5">
-                        {galleryInDb.map((item) => (
-                          <div
-                            key={item.id}
-                            className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
-                          >
-                            <span className="text-xs font-medium text-[#1C1917] truncate">
-                              {item.titleKa} ({item.dateLabel})
-                            </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                aria-label={t.editBtn}
-                                onClick={() => {
-                                  setEditingGalleryId(item.id);
-                                  setGalTitle({
-                                    ka: item.titleKa || '',
-                                    es: item.titleEs || '',
-                                    eu: item.titleEu || '',
-                                  });
-                                  setGalCat(item.category);
-                                  setGalDate(item.dateLabel);
-                                  setGalUrl(item.imageUrl);
-                                }}
-                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  adminDeleteDoc('galleryItems', item.id)
-                                    .then(() => onSuccess('ფოტო წაიშალა'))
-                                    .catch((e) => onError(String(e)))
-                                }
-                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                        {galleryInDb.map((item) => {
+                          const photoCount =
+                            Array.isArray(item.images) && item.images.length > 0
+                              ? item.images.length
+                              : 1;
+                          return (
+                            <div
+                              key={item.id}
+                              className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-2.5 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-xs font-medium text-[#1C1917] truncate block">
+                                  {item.titleKa} ({item.dateLabel})
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[11px] text-[#57534E]">
+                                  <Layers className="w-3 h-3 text-[#C58B17]" />
+                                  <span>{photoCount} ფოტო</span>
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={t.editBtn}
+                                  onClick={() => {
+                                    setEditingGalleryId(item.id);
+                                    setGalTitle({
+                                      ka: item.titleKa || '',
+                                      es: item.titleEs || '',
+                                      eu: item.titleEu || '',
+                                    });
+                                    setGalCat(item.category);
+                                    setGalDate(item.dateLabel);
+                                    setGalImages(
+                                      Array.isArray(item.images) && item.images.length > 0
+                                        ? item.images
+                                        : item.imageUrl
+                                          ? [item.imageUrl]
+                                          : [],
+                                    );
+                                    setGalManualUrl('');
+                                  }}
+                                  className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    adminDeleteDoc('galleryItems', item.id)
+                                      .then(() => {
+                                        if (editingGalleryId === item.id) resetGalleryForm();
+                                        onSuccess('ფოტოალბომი წაიშალა');
+                                      })
+                                      .catch((e) => onError(String(e)))
+                                  }
+                                  className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

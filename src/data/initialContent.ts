@@ -328,6 +328,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     category: 'school',
     dateLabel: 'ნოემბერი 2026',
     imageUrl: IMAGES.heroClassroom,
+    images: [IMAGES.heroClassroom, IMAGES.libraryShowcase, IMAGES.culturalWorkshop],
     isPublished: true,
   },
   {
@@ -338,6 +339,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     category: 'events',
     dateLabel: 'ოქტომბერი 2026',
     imageUrl: IMAGES.culturalWorkshop,
+    images: [IMAGES.culturalWorkshop, IMAGES.vitoriaFestival, IMAGES.heroClassroom],
     isPublished: true,
   },
   {
@@ -348,6 +350,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     category: 'library',
     dateLabel: 'სექტემბერი 2026',
     imageUrl: IMAGES.libraryShowcase,
+    images: [IMAGES.libraryShowcase, IMAGES.heroClassroom],
     isPublished: true,
   },
   {
@@ -358,6 +361,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     category: 'community',
     dateLabel: 'ოქტომბერი 2026',
     imageUrl: IMAGES.vitoriaFestival,
+    images: [IMAGES.vitoriaFestival, IMAGES.culturalWorkshop],
     isPublished: true,
   },
 ];

@@ -1,0 +1,139 @@
+export type PageView = 'home' | 'library' | 'materials' | 'blog' | 'projects' | 'gallery';
+
+export interface ParsedRoute {
+  isAdmin: boolean;
+  pageView: PageView;
+  postId: string | null;
+  projectId: string | null;
+  galleryId: string | null;
+  materialId: string | null;
+  bookId: string | null;
+}
+
+export function isMmartveliRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  return path === '/mmartveli' || path.endsWith('/mmartveli') || window.location.hash.toLowerCase() === '#mmartveli';
+}
+
+export const routePaths = {
+  home: (sectionId?: string) => (sectionId ? `/#${sectionId}` : '/'),
+  projects: () => '/projects',
+  project: (id: string) => `/projects/${encodeURIComponent(id)}`,
+  library: () => '/library',
+  book: (id: string) => `/library/book/${encodeURIComponent(id)}`,
+  materials: () => '/materials',
+  material: (id: string) => `/materials/${encodeURIComponent(id)}`,
+  blog: () => '/blog',
+  blogPost: (id: string) => `/blog/${encodeURIComponent(id)}`,
+  gallery: () => '/gallery',
+  galleryItem: (id: string) => `/gallery/${encodeURIComponent(id)}`,
+};
+
+export function getPageViewPath(pageView: PageView, sectionId?: string): string {
+  switch (pageView) {
+    case 'projects':
+      return routePaths.projects();
+    case 'library':
+      return routePaths.library();
+    case 'materials':
+      return routePaths.materials();
+    case 'blog':
+      return routePaths.blog();
+    case 'gallery':
+      return routePaths.gallery();
+    default:
+      return routePaths.home(sectionId);
+  }
+}
+
+function safeDecodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export function parseCurrentRoute(): ParsedRoute {
+  if (typeof window === 'undefined') {
+    return {
+      isAdmin: false,
+      pageView: 'home',
+      postId: null,
+      projectId: null,
+      galleryId: null,
+      materialId: null,
+      bookId: null,
+    };
+  }
+
+  const admin = isMmartveliRoute();
+  const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const segments = rawPath.split('/').filter(Boolean);
+  const first = (segments[0] || '').toLowerCase();
+  const second = segments[1] ? safeDecodeSegment(segments[1]) : null;
+  const third = segments[2] ? safeDecodeSegment(segments[2]) : null;
+
+  const params = new URLSearchParams(window.location.search);
+  const queryPost = params.get('post');
+  const queryProject = params.get('project');
+  const queryGallery = params.get('gallery');
+  const queryMaterial = params.get('material');
+  const queryBook = params.get('book');
+
+  const hash = window.location.hash.toLowerCase();
+
+  let pageView: PageView = 'home';
+  let postId: string | null = queryPost;
+  let projectId: string | null = queryProject;
+  let galleryId: string | null = queryGallery;
+  let materialId: string | null = queryMaterial;
+  let bookId: string | null = queryBook;
+
+  if (!admin) {
+    if (first === 'projects') {
+      pageView = 'projects';
+      if (second) projectId = second;
+    } else if (first === 'blog') {
+      pageView = 'blog';
+      if (second) postId = second;
+    } else if (first === 'gallery') {
+      pageView = 'gallery';
+      if (second) galleryId = second;
+    } else if (first === 'materials') {
+      pageView = 'materials';
+      if (second) materialId = second;
+    } else if (first === 'library') {
+      pageView = 'library';
+      if (segments[1]?.toLowerCase() === 'book' && third) {
+        bookId = third;
+      } else if (segments[1]?.toLowerCase() === 'material' && third) {
+        pageView = 'materials';
+        materialId = third;
+      } else if (second && second.toLowerCase() !== 'book' && second.toLowerCase() !== 'material') {
+        bookId = second;
+      }
+    } else if (hash === '#library') {
+      pageView = 'library';
+    } else if (hash === '#materials') {
+      pageView = 'materials';
+    } else if (hash === '#blog') {
+      pageView = 'blog';
+    } else if (hash === '#projects') {
+      pageView = 'projects';
+    } else if (hash === '#gallery') {
+      pageView = 'gallery';
+    }
+  }
+
+  return {
+    isAdmin: admin,
+    pageView,
+    postId,
+    projectId,
+    galleryId,
+    materialId,
+    bookId,
+  };
+}

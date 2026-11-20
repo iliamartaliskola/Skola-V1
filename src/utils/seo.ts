@@ -59,6 +59,23 @@ const PAGE_SUBTITLES: Record<
   Exclude<PageView, 'home'>,
   Record<Language, { title: string; description: string }>
 > = {
+  about: {
+    ka: {
+      title: 'ჩვენს შესახებ — ისტორია, წესები და დოკუმენტები',
+      description:
+        'ვიტორია-გასტეიზის წმ. ილია მართლის სამრევლო სკოლის დაარსების ისტორია, შინაგანაწესი, მიღების პირობები და საჯარო დოკუმენტები.',
+    },
+    es: {
+      title: 'Sobre Nosotros — Historia, Reglamento y Documentos',
+      description:
+        'Historia de la fundación de la Escuela Parroquial San Ilia Martali en Vitoria-Gasteiz, reglamento interno, admisión y documentos públicos.',
+    },
+    eu: {
+      title: 'Guri Buruz — Historia, Araudia eta Dokumentuak',
+      description:
+        'Vitoria-Gasteizko San Ilia Martali Parrokiako Eskolaren sorrera-historia, barne araudia, onarpen baldintzak eta dokumentu publikoak.',
+    },
+  },
   library: {
     ka: {
       title: 'ბიბლიოთეკა და წიგნების კატალოგი',
@@ -177,15 +194,17 @@ export function syncDocumentSeo(params: {
   let canonicalUrl = `${origin}${
     pageView === 'home'
       ? '/'
-      : pageView === 'library'
-        ? routePaths.library()
-        : pageView === 'materials'
-          ? routePaths.materials()
-          : pageView === 'projects'
-            ? routePaths.projects()
-            : pageView === 'blog'
-              ? routePaths.blog()
-              : routePaths.gallery()
+      : pageView === 'about'
+        ? routePaths.about()
+        : pageView === 'library'
+          ? routePaths.library()
+          : pageView === 'materials'
+            ? routePaths.materials()
+            : pageView === 'projects'
+              ? routePaths.projects()
+              : pageView === 'blog'
+                ? routePaths.blog()
+                : routePaths.gallery()
   }`;
 
   if (selectedPost) {

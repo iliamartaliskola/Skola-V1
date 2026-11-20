@@ -249,4 +249,28 @@ export const eu: TranslationDict = {
   markReadBtn: 'Irakurria',
   archiveMessageBtn: 'Artxibatu',
   replyPlaceholder: 'Idatzi hemen zure erantzuna — bidaltzean automatikoki beteko da Gmail-en edo posta aplikazioan...',
+
+  navAbout: 'Guri Buruz',
+  openAboutPageBtn: 'Eskolari buruz gehiago',
+  aboutPageKicker: 'Eskolari Buruz · Historia eta Informazio Publikoa',
+  aboutPageTitle: 'Guri Buruz',
+  aboutPageSubtitle:
+    'San Ilia Martali Parrokiako Eskolaren sorrera-historia, barne araudia, onarpen baldintzak, dokumentu publikoak eta argazki artxiboa.',
+  aboutSectionHistory: 'Sorrera eta Historia',
+  aboutSectionRules: 'Barne Araudia eta Arauak',
+  aboutSectionAdmissions: 'Onarpena eta Matrikulazioa',
+  aboutSectionDocuments: 'Dokumentu Publikoak eta Oharrak',
+  aboutSectionGallery: 'Historiako Argazki Artxiboa',
+  aboutDocumentsEmpty: 'Oraindik ez dago dokumentu publikorik gehituta.',
+  aboutGalleryEmpty:
+    'Markatu galeriako albumak «Guri buruz» kategoria gehigarriarekin hemen erakusteko.',
+  aboutOpenDocumentBtn: 'Dokumentua ireki',
+  docTypeStatute: 'Estatutuak',
+  docTypeRules: 'Araudia',
+  docTypeAdmissions: 'Onarpena',
+  docTypeReport: 'Txostena',
+  docTypeOther: 'Beste dokumentua',
+  galleryAboutTag: 'Guri buruz',
+  adminTabAbout: 'Guri Buruz',
+  galleryShowInAboutLabel: 'Kategoria gehigarria: erakutsi «Guri buruz» orrian ere',
 };

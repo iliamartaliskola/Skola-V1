@@ -1,4 +1,4 @@
-export type PageView = 'home' | 'library' | 'materials' | 'blog' | 'projects' | 'gallery';
+export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'projects' | 'gallery';
 
 export interface ParsedRoute {
   isAdmin: boolean;
@@ -18,6 +18,7 @@ export function isMmartveliRoute(): boolean {
 
 export const routePaths = {
   home: (sectionId?: string) => (sectionId ? `/#${sectionId}` : '/'),
+  about: () => '/about',
   projects: () => '/projects',
   project: (id: string) => `/projects/${encodeURIComponent(id)}`,
   library: () => '/library',
@@ -32,6 +33,8 @@ export const routePaths = {
 
 export function getPageViewPath(pageView: PageView, sectionId?: string): string {
   switch (pageView) {
+    case 'about':
+      return routePaths.about();
     case 'projects':
       return routePaths.projects();
     case 'library':
@@ -92,7 +95,9 @@ export function parseCurrentRoute(): ParsedRoute {
   let bookId: string | null = queryBook;
 
   if (!admin) {
-    if (first === 'projects') {
+    if (first === 'about') {
+      pageView = 'about';
+    } else if (first === 'projects') {
       pageView = 'projects';
       if (second) projectId = second;
     } else if (first === 'blog') {
@@ -114,6 +119,8 @@ export function parseCurrentRoute(): ParsedRoute {
       } else if (second && second.toLowerCase() !== 'book' && second.toLowerCase() !== 'material') {
         bookId = second;
       }
+    } else if (hash === '#about') {
+      pageView = 'about';
     } else if (hash === '#library') {
       pageView = 'library';
     } else if (hash === '#materials') {

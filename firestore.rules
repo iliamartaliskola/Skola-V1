@@ -229,7 +229,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
-          'imageUrl', 'images', 'isPublished', 'createdAt', 'updatedAt'
+          'imageUrl', 'images', 'showInAbout', 'isPublished', 'createdAt', 'updatedAt'
         ]) &&
         data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
         isOptionalString(data, 'titleEs', 160) &&
@@ -238,6 +238,32 @@ service cloud.firestore {
         data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
         data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500 &&
         isOptionalStringList(data, 'images', 30) &&
+        (!('showInAbout' in data) || data.showInAbout is bool) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicDocument(data) {
+      return data.keys().hasAll([
+          'titleKa', 'docType', 'dateLabel', 'documentUrl',
+          'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'docType', 'dateLabel', 'documentUrl', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        isOptionalString(data, 'descriptionKa', 1500) &&
+        isOptionalString(data, 'descriptionEs', 1500) &&
+        isOptionalString(data, 'descriptionEu', 1500) &&
+        data.docType in ['statute', 'rules', 'admissions', 'report', 'other'] &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        data.documentUrl is string && data.documentUrl.size() >= 1 && data.documentUrl.size() <= 500 &&
         data.isPublished is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -291,6 +317,10 @@ service cloud.firestore {
           'heroSubtitleKa', 'heroSubtitleEs', 'heroSubtitleEu',
           'programLeadKa', 'programLeadEs', 'programLeadEu',
           'scheduleKa', 'scheduleEs', 'scheduleEu',
+          'aboutHistoryKa', 'aboutHistoryEs', 'aboutHistoryEu',
+          'aboutRulesKa', 'aboutRulesEs', 'aboutRulesEu',
+          'aboutAdmissionsKa', 'aboutAdmissionsEs', 'aboutAdmissionsEu',
+          'aboutOtherKa', 'aboutOtherEs', 'aboutOtherEu',
           'address', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
           'gaMeasurementId', 'seoDescriptionKa', 'seoDescriptionEs', 'seoDescriptionEu',
           'updatedAt'
@@ -311,6 +341,18 @@ service cloud.firestore {
         isOptionalString(data, 'scheduleKa', 120) &&
         isOptionalString(data, 'scheduleEs', 120) &&
         isOptionalString(data, 'scheduleEu', 120) &&
+        isOptionalString(data, 'aboutHistoryKa', 15000) &&
+        isOptionalString(data, 'aboutHistoryEs', 15000) &&
+        isOptionalString(data, 'aboutHistoryEu', 15000) &&
+        isOptionalString(data, 'aboutRulesKa', 15000) &&
+        isOptionalString(data, 'aboutRulesEs', 15000) &&
+        isOptionalString(data, 'aboutRulesEu', 15000) &&
+        isOptionalString(data, 'aboutAdmissionsKa', 15000) &&
+        isOptionalString(data, 'aboutAdmissionsEs', 15000) &&
+        isOptionalString(data, 'aboutAdmissionsEu', 15000) &&
+        isOptionalString(data, 'aboutOtherKa', 15000) &&
+        isOptionalString(data, 'aboutOtherEs', 15000) &&
+        isOptionalString(data, 'aboutOtherEu', 15000) &&
         isOptionalString(data, 'address', 200) &&
         isOptionalString(data, 'phone', 40) &&
         isOptionalString(data, 'email', 120) &&
@@ -484,9 +526,29 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'titleKa', 'titleEs', 'titleEu', 'category', 'dateLabel',
-          'imageUrl', 'images', 'isPublished', 'updatedAt'
+          'imageUrl', 'images', 'showInAbout', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 8b. Public Documents (About Us Regulations / Charter / Reports - Public Read, Admin Write)
+    match /publicDocuments/{docId} {
+      allow get: if isValidId(docId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(docId) && isAdmin() &&
+        isValidPublicDocument(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isAdmin() &&
+        isValidPublicDocument(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'docType', 'dateLabel', 'documentUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isAdmin();
     }
 
     // 9. Partners (Public Read, Admin Write)

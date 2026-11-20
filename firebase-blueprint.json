@@ -155,11 +155,32 @@
           "items": { "type": "string", "maxLength": 500 },
           "maxItems": 30
         },
+        "showInAbout": { "type": "boolean" },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["titleKa", "category", "dateLabel", "imageUrl", "isPublished", "createdAt", "updatedAt"]
+    },
+    "PublicDocument": {
+      "title": "PublicDocument",
+      "description": "Official school regulations, statute, admissions notice, or public document displayed on the About Us page",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "descriptionKa": { "type": "string", "maxLength": 1500 },
+        "descriptionEs": { "type": "string", "maxLength": 1500 },
+        "descriptionEu": { "type": "string", "maxLength": 1500 },
+        "docType": { "type": "string", "enum": ["statute", "rules", "admissions", "report", "other"] },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "documentUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "docType", "dateLabel", "documentUrl", "isPublished", "createdAt", "updatedAt"]
     },
     "Partner": {
       "title": "Partner",
@@ -216,6 +237,18 @@
         "scheduleKa": { "type": "string", "maxLength": 120 },
         "scheduleEs": { "type": "string", "maxLength": 120 },
         "scheduleEu": { "type": "string", "maxLength": 120 },
+        "aboutHistoryKa": { "type": "string", "maxLength": 15000 },
+        "aboutHistoryEs": { "type": "string", "maxLength": 15000 },
+        "aboutHistoryEu": { "type": "string", "maxLength": 15000 },
+        "aboutRulesKa": { "type": "string", "maxLength": 15000 },
+        "aboutRulesEs": { "type": "string", "maxLength": 15000 },
+        "aboutRulesEu": { "type": "string", "maxLength": 15000 },
+        "aboutAdmissionsKa": { "type": "string", "maxLength": 15000 },
+        "aboutAdmissionsEs": { "type": "string", "maxLength": 15000 },
+        "aboutAdmissionsEu": { "type": "string", "maxLength": 15000 },
+        "aboutOtherKa": { "type": "string", "maxLength": 15000 },
+        "aboutOtherEs": { "type": "string", "maxLength": 15000 },
+        "aboutOtherEu": { "type": "string", "maxLength": 15000 },
         "address": { "type": "string", "maxLength": 200 },
         "phone": { "type": "string", "maxLength": 40 },
         "email": { "type": "string", "maxLength": 120 },
@@ -266,6 +299,10 @@
     "/galleryItems/{itemId}": {
       "schema": { "$ref": "#/entities/GalleryItem" },
       "description": "Photo gallery archive"
+    },
+    "/publicDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/PublicDocument" },
+      "description": "Official school regulations, rules, admissions info, and public documents"
     },
     "/partners/{partnerId}": {
       "schema": { "$ref": "#/entities/Partner" },

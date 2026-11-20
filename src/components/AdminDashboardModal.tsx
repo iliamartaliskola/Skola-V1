@@ -22,6 +22,7 @@ import {
   Pencil,
   Plus,
   Reply,
+  ScrollText,
   Settings,
   ShieldCheck,
   Trash2,
@@ -29,7 +30,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { IMAGES } from '../data/initialContent';
+import { IMAGES, INITIAL_ABOUT_FALLBACK } from '../data/initialContent';
 import { auth, googleProvider } from '../firebase';
 import { TRANSLATIONS } from '../locales';
 import {
@@ -39,6 +40,7 @@ import {
   adminCreateGalleryItem,
   adminCreateMaterial,
   adminCreatePartner,
+  adminCreatePublicDocument,
   adminDeleteDoc,
   adminSaveSchoolSettings,
   adminUpdateBlogPost,
@@ -47,8 +49,10 @@ import {
   adminUpdateGalleryItem,
   adminUpdateMaterial,
   adminUpdatePartner,
+  adminUpdatePublicDocument,
   seedInitialContentToFirestore,
   seedInitialPartnersToFirestore,
+  seedInitialPublicDocumentsToFirestore,
   subscribeAdminCollection,
   updateContactMessageStatus,
   updateRegistrationStatus,
@@ -64,6 +68,7 @@ import {
   Language,
   MAX_LENGTHS,
   Partner,
+  PublicDocument,
   SchoolEvent,
   SchoolSettings,
   StudentRegistration,
@@ -86,6 +91,7 @@ interface AdminDashboardModalProps {
   blogPostsInDb: BlogPost[];
   materialsInDb: ElectronicMaterial[];
   galleryInDb: GalleryItem[];
+  publicDocumentsInDb: PublicDocument[];
   partnersInDb: Partner[];
   onSuccess: (msg: string) => void;
   onError: (msg: string) => void;
@@ -98,6 +104,7 @@ type AdminTab =
   | 'registrations'
   | 'messages'
   | 'community'
+  | 'about'
   | 'partners'
   | 'settings';
 type LocalizedField = Record<Language, string>;
@@ -151,6 +158,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   blogPostsInDb,
   materialsInDb,
   galleryInDb,
+  publicDocumentsInDb,
   partnersInDb,
   onSuccess,
   onError,
@@ -198,7 +206,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       window.clearTimeout(timer);
       window.removeEventListener('resize', updateTabsScrollState);
     };
-  }, [isOpen, isAuthorizedAdmin, lang, reservations.length, registrations.length, messages.length, galleryInDb.length, partnersInDb.length, updateTabsScrollState]);
+  }, [
+    isOpen,
+    isAuthorizedAdmin,
+    lang,
+    reservations.length,
+    registrations.length,
+    messages.length,
+    galleryInDb.length,
+    publicDocumentsInDb.length,
+    partnersInDb.length,
+    updateTabsScrollState,
+  ]);
 
   // Settings Form Draft
   const [settingsDraft, setSettingsDraft] = useState<SchoolSettings>(settings);
@@ -253,9 +272,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [galDate, setGalDate] = useState('');
   const [galImages, setGalImages] = useState<string[]>([]);
   const [galManualUrl, setGalManualUrl] = useState('');
+  const [galShowInAbout, setGalShowInAbout] = useState(false);
   const [galUploadProgress, setGalUploadProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
+
+  // Add/Edit Public Document Form (About Us)
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [docTitle, setDocTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [docDesc, setDocDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [docType, setDocType] = useState<PublicDocument['docType']>('statute');
+  const [docDate, setDocDate] = useState('2026–2027');
+  const [docUrl, setDocUrl] = useState('');
+  const [savingDoc, setSavingDoc] = useState(false);
+  const [seedingDocs, setSeedingDocs] = useState(false);
+  const [preserveStarterDocs, setPreserveStarterDocs] = useState(true);
 
   // Add/Edit Partner Form
   const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null);
@@ -351,6 +382,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setGalDate('');
     setGalImages([]);
     setGalManualUrl('');
+    setGalShowInAbout(false);
+  };
+
+  const resetDocForm = () => {
+    setEditingDocId(null);
+    setDocTitle(EMPTY_LOC);
+    setDocDesc(EMPTY_LOC);
+    setDocType('statute');
+    setDocDate('2026–2027');
+    setDocUrl('');
   };
 
   const resetPartnerForm = () => {
@@ -407,7 +448,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     | 'heroSubtitle'
     | 'programLead'
     | 'schedule'
-    | 'seoDescription';
+    | 'seoDescription'
+    | 'aboutHistory'
+    | 'aboutRules'
+    | 'aboutAdmissions'
+    | 'aboutOther';
 
   const getSettingLoc = (baseKey: SettingLocKey): string => {
     const suffix = editLang === 'ka' ? 'Ka' : editLang === 'es' ? 'Es' : 'Eu';
@@ -649,6 +694,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           key: 'community',
                           label: `${t.adminTabCommunity} (${galleryInDb.length})`,
                           icon: ImageIcon,
+                        },
+                        {
+                          key: 'about',
+                          label: `${t.adminTabAbout} (${publicDocumentsInDb.length})`,
+                          icon: ScrollText,
                         },
                         {
                           key: 'partners',
@@ -2091,6 +2141,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 dateLabel: galDate,
                                 imageUrl: cleanImages[0],
                                 images: cleanImages,
+                                showInAbout: galShowInAbout,
                               });
                               onSuccess('ფოტოალბომი განახლდა');
                             } else {
@@ -2102,6 +2153,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 dateLabel: galDate,
                                 imageUrl: cleanImages[0],
                                 images: cleanImages,
+                                showInAbout: galShowInAbout,
                                 isPublished: true,
                               });
                               onSuccess('ფოტოალბომი დაემატა გალერეას');
@@ -2351,6 +2403,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           </div>
                         </div>
 
+                        <label className="flex items-start gap-2.5 text-xs text-[#1C1917] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg p-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={galShowInAbout}
+                            onChange={(e) => setGalShowInAbout(e.target.checked)}
+                            className="w-4 h-4 mt-0.5 accent-[#8B1E24] shrink-0"
+                          />
+                          <span>{t.galleryShowInAboutLabel}</span>
+                        </label>
+
                         <button
                           type="submit"
                           disabled={Boolean(galUploadProgress)}
@@ -2375,9 +2437,17 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                 <span className="text-xs font-medium text-[#1C1917] truncate block">
                                   {item.titleKa} ({item.dateLabel})
                                 </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] text-[#57534E]">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#57534E]">
                                   <Layers className="w-3 h-3 text-[#C58B17]" />
                                   <span>{photoCount} ფოტო</span>
+                                  {item.showInAbout && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-medium text-[#8B1E24]">
+                                        {t.galleryAboutTag}
+                                      </span>
+                                    </>
+                                  )}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
@@ -2400,6 +2470,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                                           ? [item.imageUrl]
                                           : [],
                                     );
+                                    setGalShowInAbout(Boolean(item.showInAbout));
                                     setGalManualUrl('');
                                   }}
                                   className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
@@ -2430,7 +2501,452 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 6: Partners Management (Unlimited Partners) */}
+              {/* TAB 7: About Us Page Content & Public Documents */}
+              {activeTab === 'about' && (
+                <div className="space-y-8">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setSavingSettings(true);
+                      try {
+                        await adminSaveSchoolSettings(settingsDraft);
+                        onSuccess('„ჩვენს შესახებ“ გვერდის ტექსტები შენახულია');
+                      } catch (err) {
+                        onError(
+                          err instanceof Error ? err.message : 'Error saving about texts',
+                        );
+                      } finally {
+                        setSavingSettings(false);
+                      }
+                    }}
+                    className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                          „ჩვენს შესახებ“ გვერდის ტექსტები ({LANG_LABEL[editLang]})
+                        </h3>
+                        <p className="text-xs text-[#57534E] mt-1">
+                          ცარიელი ველი იყენებს სტანდარტულ წინასწარ შევსებულ ინფორმაციას. ფოტოების დასამატებლად ფოტოგალერეის ტაბში მონიშნეთ „გამოჩნდეს ჩვენს შესახებ გვერდზეც“.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('community')}
+                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg cursor-pointer"
+                      >
+                        {t.adminTabCommunity}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          01. სკოლის დაარსება და ისტორია ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots values={getSettingLocMap('aboutHistory')} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`about-history-${editLang}`}
+                        value={getSettingLoc('aboutHistory')}
+                        onChange={(html) => setSettingLoc('aboutHistory', html)}
+                        placeholder={
+                          editLang === 'ka'
+                            ? INITIAL_ABOUT_FALLBACK.aboutHistoryKa
+                            : editLang === 'es'
+                              ? INITIAL_ABOUT_FALLBACK.aboutHistoryEs
+                              : INITIAL_ABOUT_FALLBACK.aboutHistoryEu
+                        }
+                        maxLength={MAX_LENGTHS.aboutRichText}
+                        minHeightClass="min-h-[150px]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          02. შინაგანაწესი და სკოლის წესები ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots values={getSettingLocMap('aboutRules')} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`about-rules-${editLang}`}
+                        value={getSettingLoc('aboutRules')}
+                        onChange={(html) => setSettingLoc('aboutRules', html)}
+                        placeholder={
+                          editLang === 'ka'
+                            ? INITIAL_ABOUT_FALLBACK.aboutRulesKa
+                            : editLang === 'es'
+                              ? INITIAL_ABOUT_FALLBACK.aboutRulesEs
+                              : INITIAL_ABOUT_FALLBACK.aboutRulesEu
+                        }
+                        maxLength={MAX_LENGTHS.aboutRichText}
+                        minHeightClass="min-h-[140px]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          03. მიღების წესი და პირობები ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots
+                          values={getSettingLocMap('aboutAdmissions')}
+                          activeLang={editLang}
+                        />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`about-admissions-${editLang}`}
+                        value={getSettingLoc('aboutAdmissions')}
+                        onChange={(html) => setSettingLoc('aboutAdmissions', html)}
+                        placeholder={
+                          editLang === 'ka'
+                            ? INITIAL_ABOUT_FALLBACK.aboutAdmissionsKa
+                            : editLang === 'es'
+                              ? INITIAL_ABOUT_FALLBACK.aboutAdmissionsEs
+                              : INITIAL_ABOUT_FALLBACK.aboutAdmissionsEu
+                        }
+                        maxLength={MAX_LENGTHS.aboutRichText}
+                        minHeightClass="min-h-[140px]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          04. საჯარო დოკუმენტების შესავალი / სხვა ინფორმაცია ({LANG_LABEL[editLang]})
+                        </span>
+                        <LangDots values={getSettingLocMap('aboutOther')} activeLang={editLang} />
+                      </div>
+                      <RichTextEditor
+                        uiLang={lang}
+                        editorKey={`about-other-${editLang}`}
+                        value={getSettingLoc('aboutOther')}
+                        onChange={(html) => setSettingLoc('aboutOther', html)}
+                        placeholder={
+                          editLang === 'ka'
+                            ? INITIAL_ABOUT_FALLBACK.aboutOtherKa
+                            : editLang === 'es'
+                              ? INITIAL_ABOUT_FALLBACK.aboutOtherEs
+                              : INITIAL_ABOUT_FALLBACK.aboutOtherEu
+                        }
+                        maxLength={MAX_LENGTHS.aboutRichText}
+                        minHeightClass="min-h-[110px]"
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingSettings}
+                        className="min-h-[44px] px-6 py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer"
+                      >
+                        {savingSettings ? t.loadingText : t.saveChangesBtn}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Public Documents Manager */}
+                  {publicDocumentsInDb.length === 0 && (
+                    <div className="bg-[#FBF3E0] border border-[#C58B17]/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <Database className="w-5 h-5 text-[#C58B17] shrink-0" />
+                        <p className="text-xs sm:text-sm text-[#1C1917]">
+                          ამჟამად საიტზე ნაჩვენებია 3 საწყისი საჯარო დოკუმენტი. შეგიძლიათ ჩატვირთოთ ისინი ბაზაში რედაქტირებისთვის ან პირდაპირ დაამატოთ ახალი დოკუმენტები.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={seedingDocs}
+                        onClick={async () => {
+                          setSeedingDocs(true);
+                          try {
+                            const added = await seedInitialPublicDocumentsToFirestore();
+                            onSuccess(`საწყისი დოკუმენტები ჩაიტვირთა ბაზაში (${added})`);
+                          } catch (err) {
+                            onError(
+                              err instanceof Error ? err.message : 'Seed documents failed',
+                            );
+                          } finally {
+                            setSeedingDocs(false);
+                          }
+                        }}
+                        className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer shrink-0"
+                      >
+                        {seedingDocs ? t.loadingText : 'საწყისი 3 დოკუმენტის ჩატვირთვა'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedTitleKa =
+                          docTitle.ka.trim() || docTitle.es.trim() || docTitle.eu.trim();
+                        const cleanDate = docDate.trim();
+                        const rawUrl = docUrl.trim();
+                        if (!resolvedTitleKa || !cleanDate || !rawUrl) {
+                          onError(t.validationRequired);
+                          return;
+                        }
+                        const normalized = normalizeLinkUrl(rawUrl);
+                        if (!isSafeHref(rawUrl) && !rawUrl.startsWith('www.')) {
+                          onError('გთხოვთ მიუთითოთ სწორი დოკუმენტის ბმული (https://...)');
+                          return;
+                        }
+                        const safeDocUrl = normalized.slice(0, MAX_LENGTHS.url);
+                        setSavingDoc(true);
+                        try {
+                          if (editingDocId) {
+                            await adminUpdatePublicDocument(editingDocId, {
+                              titleKa: resolvedTitleKa,
+                              titleEs: docTitle.es,
+                              titleEu: docTitle.eu,
+                              descriptionKa: docDesc.ka,
+                              descriptionEs: docDesc.es,
+                              descriptionEu: docDesc.eu,
+                              docType,
+                              dateLabel: cleanDate,
+                              documentUrl: safeDocUrl,
+                            });
+                            onSuccess('დოკუმენტი განახლდა');
+                          } else {
+                            if (publicDocumentsInDb.length === 0 && preserveStarterDocs) {
+                              await seedInitialPublicDocumentsToFirestore();
+                            }
+                            await adminCreatePublicDocument({
+                              titleKa: resolvedTitleKa,
+                              titleEs: docTitle.es,
+                              titleEu: docTitle.eu,
+                              descriptionKa: docDesc.ka,
+                              descriptionEs: docDesc.es,
+                              descriptionEu: docDesc.eu,
+                              docType,
+                              dateLabel: cleanDate,
+                              documentUrl: safeDocUrl,
+                              isPublished: true,
+                            });
+                            onSuccess('საჯარო დოკუმენტი დაემატა');
+                          }
+                          resetDocForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error saving document');
+                        } finally {
+                          setSavingDoc(false);
+                        }
+                      }}
+                      className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
+                          <Plus className="w-4 h-4 text-[#8B1E24]" />
+                          <span>
+                            {editingDocId
+                              ? 'საჯარო დოკუმენტის რედაქტირება'
+                              : `ახალი საჯარო დოკუმენტის დამატება (${publicDocumentsInDb.length})`}
+                          </span>
+                        </h4>
+                        {editingDocId && (
+                          <button
+                            type="button"
+                            onClick={resetDocForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            დოკუმენტის სათაური ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={docTitle} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(docTitle)}
+                          maxLength={MAX_LENGTHS.docTitle}
+                          placeholder={`სათაური (${editLang.toUpperCase()})`}
+                          value={docTitle[editLang]}
+                          onChange={(e) =>
+                            setDocTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <span className="text-xs font-medium text-[#57534E]">დოკუმენტის ტიპი</span>
+                          <select
+                            value={docType}
+                            onChange={(e) =>
+                              setDocType(e.target.value as PublicDocument['docType'])
+                            }
+                            className="w-full px-3 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          >
+                            <option value="statute">{t.docTypeStatute}</option>
+                            <option value="rules">{t.docTypeRules}</option>
+                            <option value="admissions">{t.docTypeAdmissions}</option>
+                            <option value="report">{t.docTypeReport}</option>
+                            <option value="other">{t.docTypeOther}</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            წელი / თარიღი *
+                          </span>
+                          <input
+                            type="text"
+                            required
+                            maxLength={MAX_LENGTHS.dateLabel}
+                            placeholder="მაგ: 2026–2027"
+                            value={docDate}
+                            onChange={(e) => setDocDate(e.target.value)}
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="text-xs font-medium text-[#57534E]">
+                          დოკუმენტის ბმული (PDF / Google Drive / URL) *
+                        </span>
+                        <input
+                          type="text"
+                          required
+                          maxLength={MAX_LENGTHS.url}
+                          placeholder="https://..."
+                          value={docUrl}
+                          onChange={(e) => setDocUrl(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            მოკლე აღწერა ({LANG_LABEL[editLang]})
+                          </span>
+                          <LangDots values={docDesc} activeLang={editLang} />
+                        </div>
+                        <RichTextEditor
+                          uiLang={lang}
+                          editorKey={`doc-desc-${editingDocId || 'new'}-${editLang}`}
+                          value={docDesc[editLang]}
+                          onChange={(html) =>
+                            setDocDesc((prev) => ({ ...prev, [editLang]: html }))
+                          }
+                          placeholder={`დოკუმენტის აღწერა (${editLang.toUpperCase()})`}
+                          maxLength={MAX_LENGTHS.docDesc}
+                          minHeightClass="min-h-[100px]"
+                        />
+                      </div>
+
+                      {!editingDocId && publicDocumentsInDb.length === 0 && (
+                        <label className="flex items-start gap-2.5 text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg p-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={preserveStarterDocs}
+                            onChange={(e) => setPreserveStarterDocs(e.target.checked)}
+                            className="w-4 h-4 mt-0.5 accent-[#8B1E24] shrink-0"
+                          />
+                          <span>
+                            ახალი დოკუმენტის დამატებასთან ერთად ბაზაში შეინახოს არსებული 3 საწყისი დოკუმენტიც.
+                          </span>
+                        </label>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={savingDoc}
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer"
+                      >
+                        {savingDoc
+                          ? t.loadingText
+                          : editingDocId
+                            ? t.saveChangesBtn
+                            : 'დოკუმენტის დამატება'}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-5 space-y-2.5">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917] mb-2">
+                        საჯარო დოკუმენტები ({publicDocumentsInDb.length})
+                      </h4>
+                      {publicDocumentsInDb.length === 0 ? (
+                        <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 text-xs text-[#57534E]">
+                          ბაზაში საჯარო დოკუმენტები ჯერ არ არის ატვირთული (საიტზე ნაჩვენებია 3 საწყისი დოკუმენტი). შეგიძლიათ დაამატოთ მარცხენა ფორმით.
+                        </div>
+                      ) : (
+                        publicDocumentsInDb.map((d) => (
+                          <div
+                            key={d.id}
+                            className="bg-white border border-[#E5DDD0] rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-medium text-[#C58B17] truncate">
+                                {d.docType} · {d.dateLabel}
+                              </p>
+                              <p className="text-sm font-medium text-[#1C1917] truncate">
+                                {d.titleKa}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={t.editBtn}
+                                onClick={() => {
+                                  setEditingDocId(d.id);
+                                  setDocTitle({
+                                    ka: d.titleKa || '',
+                                    es: d.titleEs || '',
+                                    eu: d.titleEu || '',
+                                  });
+                                  setDocDesc({
+                                    ka: d.descriptionKa || '',
+                                    es: d.descriptionEs || '',
+                                    eu: d.descriptionEu || '',
+                                  });
+                                  setDocType(d.docType);
+                                  setDocDate(d.dateLabel);
+                                  setDocUrl(d.documentUrl);
+                                }}
+                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Delete document"
+                                onClick={() =>
+                                  adminDeleteDoc('publicDocuments', d.id)
+                                    .then(() => {
+                                      if (editingDocId === d.id) resetDocForm();
+                                      onSuccess('დოკუმენტი წაიშალა');
+                                    })
+                                    .catch((e) => onError(String(e)))
+                                }
+                                className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 8: Partners Management (Unlimited Partners) */}
               {activeTab === 'partners' && (
                 <div className="space-y-6">
                   {partnersInDb.length === 0 && (

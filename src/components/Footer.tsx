@@ -9,6 +9,7 @@ interface FooterProps {
   lang: Language;
   settings: SchoolSettings;
   onNavigate: (sectionId: string) => void;
+  onOpenAbout?: () => void;
   onOpenProjects?: () => void;
   onOpenLibrary?: () => void;
   onOpenBlog?: () => void;
@@ -18,6 +19,7 @@ export const Footer: React.FC<FooterProps> = ({
   lang,
   settings,
   onNavigate,
+  onOpenAbout,
   onOpenProjects,
   onOpenLibrary,
   onOpenBlog,
@@ -60,6 +62,17 @@ export const Footer: React.FC<FooterProps> = ({
               className="hover:text-[#8B1E24] py-1"
             >
               {t.navSchool}
+            </a>
+            <a
+              href={routePaths.about()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenAbout ? onOpenAbout() : onNavigate('school-program'),
+                )
+              }
+              className="hover:text-[#8B1E24] py-1"
+            >
+              {t.navAbout}
             </a>
             <a
               href={routePaths.projects()}

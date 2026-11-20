@@ -249,4 +249,28 @@ export const es: TranslationDict = {
   markReadBtn: 'Leído',
   archiveMessageBtn: 'Archivar',
   replyPlaceholder: 'Escriba su respuesta aquí — al enviar se rellenará automáticamente en Gmail o su app de correo...',
+
+  navAbout: 'Sobre Nosotros',
+  openAboutPageBtn: 'Más sobre la escuela',
+  aboutPageKicker: 'Sobre la Escuela · Historia y Documentación Pública',
+  aboutPageTitle: 'Sobre Nosotros',
+  aboutPageSubtitle:
+    'Historia de la fundación de la Escuela Parroquial San Ilia Martali, reglamento interno, criterios de admisión, documentos públicos y archivo fotográfico.',
+  aboutSectionHistory: 'Fundación e Historia',
+  aboutSectionRules: 'Reglamento Interno y Normas',
+  aboutSectionAdmissions: 'Admisión y Matriculación',
+  aboutSectionDocuments: 'Documentos Públicos e Información',
+  aboutSectionGallery: 'Archivo Fotográfico Histórico',
+  aboutDocumentsEmpty: 'Aún no hay documentos públicos añadidos.',
+  aboutGalleryEmpty:
+    'Marque álbumes de la galería con la categoría adicional «Sobre nosotros» para mostrarlos aquí.',
+  aboutOpenDocumentBtn: 'Abrir documento',
+  docTypeStatute: 'Estatutos',
+  docTypeRules: 'Reglamento',
+  docTypeAdmissions: 'Admisión',
+  docTypeReport: 'Informe',
+  docTypeOther: 'Otro documento',
+  galleryAboutTag: 'Sobre nosotros',
+  adminTabAbout: 'Sobre Nosotros',
+  galleryShowInAboutLabel: 'Categoría adicional: mostrar también en «Sobre nosotros»',
 };

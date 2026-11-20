@@ -247,6 +247,30 @@ export const ka = {
   markReadBtn: 'წაკითხულია',
   archiveMessageBtn: 'არქივში',
   replyPlaceholder: 'აკრიფეთ თქვენი პასუხი აქ — გაგზავნისას ტექსტი ავტომატურად ჩაისმება Gmail-ში ან ელ-ფოსტის აპში...',
+
+  navAbout: 'ჩვენს შესახებ',
+  openAboutPageBtn: 'მეტი სკოლის შესახებ',
+  aboutPageKicker: 'სკოლის შესახებ · ისტორია და საჯარო ინფორმაცია',
+  aboutPageTitle: 'ჩვენს შესახებ',
+  aboutPageSubtitle:
+    'წმ. ილია მართლის სახელობის სამრევლო სკოლის დაარსების ისტორია, შინაგანაწესი, მიღების პირობები, საჯარო დოკუმენტები და ფოტოქრონიკა.',
+  aboutSectionHistory: 'დაარსება და ისტორია',
+  aboutSectionRules: 'შინაგანაწესი და სკოლის წესები',
+  aboutSectionAdmissions: 'მიღების წესი და პირობები',
+  aboutSectionDocuments: 'საჯარო დოკუმენტები და ცნობები',
+  aboutSectionGallery: 'ფოტოარქივი სკოლის ისტორიიდან',
+  aboutDocumentsEmpty: 'საჯარო დოკუმენტები ჯერ არ არის დამატებული.',
+  aboutGalleryEmpty:
+    'ფოტოგალერეაში მონიშნეთ სასურველი ალბომები კატეგორიით „შესახებ“, რათა აქ გამოჩნდეს.',
+  aboutOpenDocumentBtn: 'დოკუმენტის გახსნა',
+  docTypeStatute: 'წესდება',
+  docTypeRules: 'შინაგანაწესი',
+  docTypeAdmissions: 'მიღების წესი',
+  docTypeReport: 'ანგარიში',
+  docTypeOther: 'სხვა დოკუმენტი',
+  galleryAboutTag: 'შესახებ',
+  adminTabAbout: 'ჩვენს შესახებ',
+  galleryShowInAboutLabel: 'დამატებითი კატეგორია: გამოჩნდეს „ჩვენს შესახებ“ გვერდზეც',
 };
 
 export type TranslationDict = typeof ka;

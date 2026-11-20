@@ -33,6 +33,9 @@ export const MAX_LENGTHS = {
   seoDesc: 320,
   gaId: 32,
   maxGalleryImages: 30,
+  aboutRichText: 15000,
+  docTitle: 160,
+  docDesc: 1500,
 } as const;
 
 export interface Book {
@@ -148,6 +151,23 @@ export interface GalleryItem {
   dateLabel: string;
   imageUrl: string;
   images?: string[];
+  showInAbout?: boolean;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicDocument {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  descriptionKa?: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  docType: 'statute' | 'rules' | 'admissions' | 'report' | 'other';
+  dateLabel: string;
+  documentUrl: string;
   isPublished: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -204,6 +224,18 @@ export interface SchoolSettings {
   scheduleKa?: string;
   scheduleEs?: string;
   scheduleEu?: string;
+  aboutHistoryKa?: string;
+  aboutHistoryEs?: string;
+  aboutHistoryEu?: string;
+  aboutRulesKa?: string;
+  aboutRulesEs?: string;
+  aboutRulesEu?: string;
+  aboutAdmissionsKa?: string;
+  aboutAdmissionsEs?: string;
+  aboutAdmissionsEu?: string;
+  aboutOtherKa?: string;
+  aboutOtherEs?: string;
+  aboutOtherEu?: string;
   address?: string;
   phone?: string;
   email?: string;

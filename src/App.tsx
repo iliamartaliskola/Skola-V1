@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AboutPage } from './components/AboutPage';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { BlogReaderModal } from './components/BlogReaderModal';
 import { BookReaderModal } from './components/BookReaderModal';
@@ -30,6 +31,7 @@ import {
   INITIAL_EVENTS,
   INITIAL_GALLERY,
   INITIAL_PARTNERS,
+  INITIAL_PUBLIC_DOCUMENTS,
 } from './data/initialContent';
 import { auth } from './firebase';
 import { pickLocalized, TRANSLATIONS } from './locales';
@@ -46,6 +48,7 @@ import {
   GalleryItem,
   Language,
   Partner,
+  PublicDocument,
   SchoolEvent,
   SchoolSettings,
   ToastNotice,
@@ -87,6 +90,7 @@ function SchoolPlatform() {
   const [dbBlogPosts, setDbBlogPosts] = useState<BlogPost[]>([]);
   const [dbMaterials, setDbMaterials] = useState<ElectronicMaterial[]>([]);
   const [dbGallery, setDbGallery] = useState<GalleryItem[]>([]);
+  const [dbPublicDocuments, setDbPublicDocuments] = useState<PublicDocument[]>([]);
   const [dbPartners, setDbPartners] = useState<Partner[]>([]);
 
   // Active Modals / Detail Views
@@ -136,6 +140,10 @@ function SchoolPlatform() {
     const unsubBlog = subscribePublicCollection<BlogPost>('blogPosts', setDbBlogPosts);
     const unsubMaterials = subscribePublicCollection<ElectronicMaterial>('eMaterials', setDbMaterials);
     const unsubGallery = subscribePublicCollection<GalleryItem>('galleryItems', setDbGallery);
+    const unsubPublicDocs = subscribePublicCollection<PublicDocument>(
+      'publicDocuments',
+      setDbPublicDocuments,
+    );
     const unsubPartners = subscribePublicCollection<Partner>('partners', setDbPartners);
 
     return () => {
@@ -146,6 +154,7 @@ function SchoolPlatform() {
       unsubBlog();
       unsubMaterials();
       unsubGallery();
+      unsubPublicDocs();
       unsubPartners();
     };
   }, []);
@@ -156,6 +165,8 @@ function SchoolPlatform() {
   const blogPosts = dbBlogPosts.length > 0 ? dbBlogPosts : INITIAL_BLOG_POSTS;
   const materials = dbMaterials.length > 0 ? dbMaterials : INITIAL_E_MATERIALS;
   const galleryItems = dbGallery.length > 0 ? dbGallery : INITIAL_GALLERY;
+  const publicDocuments =
+    dbPublicDocuments.length > 0 ? dbPublicDocuments : INITIAL_PUBLIC_DOCUMENTS;
   const partners = dbPartners.length > 0 ? dbPartners : INITIAL_PARTNERS;
 
   // Sync route state cleanly whenever location changes (Back/Forward) or collections load
@@ -611,6 +622,19 @@ function SchoolPlatform() {
             onBackHome={() => openPageView('home')}
           />
         </main>
+      ) : pageView === 'about' ? (
+        <main className="flex-1 flex flex-col">
+          <AboutPage
+            lang={lang}
+            settings={settings}
+            publicDocuments={publicDocuments}
+            galleryItems={galleryItems}
+            onSelectGallery={handleSelectGallery}
+            onOpenFullGallery={() => openPageView('gallery')}
+            onNavigateToSection={scrollToSection}
+            onBackHome={() => openPageView('home')}
+          />
+        </main>
       ) : (
         <main className="flex-1">
           <HeroAndSearch
@@ -627,7 +651,12 @@ function SchoolPlatform() {
             onSelectSearchHit={handleSelectSearchHit}
           />
 
-          <ProgramSection lang={lang} searchQuery={searchQuery} settings={settings} />
+          <ProgramSection
+            lang={lang}
+            searchQuery={searchQuery}
+            settings={settings}
+            onOpenAbout={() => openPageView('about')}
+          />
 
           <EventsSection
             lang={lang}
@@ -678,6 +707,7 @@ function SchoolPlatform() {
         lang={lang}
         settings={settings}
         onNavigate={scrollToSection}
+        onOpenAbout={() => openPageView('about')}
         onOpenProjects={() => openPageView('projects')}
         onOpenLibrary={() => openPageView('library')}
         onOpenBlog={() => openPageView('blog')}
@@ -739,6 +769,7 @@ function SchoolPlatform() {
         blogPostsInDb={dbBlogPosts}
         materialsInDb={dbMaterials}
         galleryInDb={dbGallery}
+        publicDocumentsInDb={dbPublicDocuments}
         partnersInDb={dbPartners}
         onSuccess={(msg) => pushToast('success', msg)}
         onError={(msg) => pushToast('error', msg)}

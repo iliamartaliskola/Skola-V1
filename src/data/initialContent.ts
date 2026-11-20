@@ -4,6 +4,7 @@ import {
   ElectronicMaterial,
   GalleryItem,
   Partner,
+  PublicDocument,
   SchoolEvent,
 } from '../types';
 
@@ -329,6 +330,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     dateLabel: 'ნოემბერი 2026',
     imageUrl: IMAGES.heroClassroom,
     images: [IMAGES.heroClassroom, IMAGES.libraryShowcase, IMAGES.culturalWorkshop],
+    showInAbout: true,
     isPublished: true,
   },
   {
@@ -340,6 +342,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     dateLabel: 'ოქტომბერი 2026',
     imageUrl: IMAGES.culturalWorkshop,
     images: [IMAGES.culturalWorkshop, IMAGES.vitoriaFestival, IMAGES.heroClassroom],
+    showInAbout: false,
     isPublished: true,
   },
   {
@@ -351,6 +354,7 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     dateLabel: 'სექტემბერი 2026',
     imageUrl: IMAGES.libraryShowcase,
     images: [IMAGES.libraryShowcase, IMAGES.heroClassroom],
+    showInAbout: false,
     isPublished: true,
   },
   {
@@ -362,6 +366,79 @@ export const INITIAL_GALLERY: GalleryItem[] = [
     dateLabel: 'ოქტომბერი 2026',
     imageUrl: IMAGES.vitoriaFestival,
     images: [IMAGES.vitoriaFestival, IMAGES.culturalWorkshop],
+    showInAbout: true,
+    isPublished: true,
+  },
+];
+
+export const INITIAL_ABOUT_FALLBACK = {
+  aboutHistoryKa:
+    'წმინდა ილია მართლის სახელობის საკვირაო სკოლა დაარსდა ქალაქ ვიტორია-გასტეიზში ასოციაცია „ქართული სახლისა“ და წმინდა გიორგის ქართული სამრევლოს ერთობლივი ძალისხმევით.\n\nსკოლის შექმნის მთავარი მიზანი იყო ესპანეთსა და ბასკეთის მხარეში მცხოვრები ქართველი ბავშვებისთვის მშობლიური ენის, ისტორიის, გეოგრაფიისა და ტრადიციების სისტემური სწავლების ხელმისაწვდომი, თბილი და უსაფრთხო გარემოს შექმნა.\n\nდაარსების დღიდან სკოლამ გააერთიანა პედაგოგები, მშობლები და კულტურული ინიციატივების მხარდამჭერები: ჩამოყალიბდა ასაკობრივი ჯგუფები, გაიხსნა ქართული საბავშვო ბიბლიოთეკა და ჩაეყარა საფუძველი ბასკურ-ქართულ შემოქმედებით პროექტებს.',
+  aboutHistoryEs:
+    'La Escuela Dominical San Ilia Martali nació en Vitoria-Gasteiz gracias a la iniciativa conjunta de la Asociación Cultural "Casa Georgiana" y la Parroquia Georgiana de San Jorge.\n\nSu objetivo fundacional es ofrecer a los niños y jóvenes georgianos residentes en el País Vasco y Álava un espacio educativo cercano para conservar y cultivar la lengua materna, la historia, la geografía y las tradiciones culturales.\n\nDesde sus inicios, el centro ha reunido a familias y docentes voluntarios, consolidando grupos por edades, inaugurando la biblioteca infantil georgiana y promoviendo encuentros interculturales vasco-georgianos.',
+  aboutHistoryEu:
+    'San Ilia Martali Igandeko Eskola Vitoria-Gasteizen sortu zen "Georgiar Etxea" Kultura Elkartearen eta San Jorge Georgiar Parrokiaren elkarlanari esker.\n\nEskolaren helburu nagusia Euskal Herrian bizi diren haur eta gazte georgiarrei ama hizkuntza, historia, geografia eta kultura-tradizioak ikasteko gune bero eta egonkorra eskaintzea da.\n\nHasieratik, irakasleak eta familiak elkartu ditu adinaren araberako taldeekin, haurrentzako liburutegiarekin eta euskal-georgiar kultura proiektuekin.',
+
+  aboutRulesKa:
+    '• სასწავლო შეხვედრები ტარდება ყოველ კვირას, 11:00-დან 14:30 საათამდე, Cl. Reyes Católicos, 20-ში მდებარე სამრევლო-სასკოლო სივრცეში.\n• სასურველია მოსწავლეების დროული გამოცხადება და სასკოლო რვეულებისა და ბიბლიოთეკის წიგნების მოფრთხილება.\n• მშობლებსა და მასწავლებლებს შორის ურთიერთობა ეფუძნება ურთიერთპატივისცემას, თანამშრომლობასა და ბავშვებისადმი კეთილგანწყობილ დამოკიდებულებას.\n• სკოლის ბიბლიოთეკიდან წიგნის გატანა შესაძლებელია წინასწარი ონლაინ დაჯავშნით ან საკვირაო შეხვედრაზე ბიბლიოთეკართან შეთანხმებით.',
+  aboutRulesEs:
+    '• Las clases se celebran todos los domingos de 11:00 a 14:30 en el centro escolar situado en Cl. Reyes Católicos, 20 (Vitoria-Gasteiz).\n• Se ruega puntualidad en la entrada y recogida del alumnado, así como el cuidado de los materiales escolares y libros prestados.\n• La convivencia escolar se basa en el respeto mutuo entre familias, docentes y alumnado.\n• El préstamo de libros de la biblioteca escolar se realiza mediante reserva previa en la web o coordinación directa cada domingo.',
+  aboutRulesEu:
+    '• Eskola saioak igandero izaten dira, 11:00etatik 14:30era, Cl. Reyes Católicos 20ko zentroan (Vitoria-Gasteiz).\n• Garaiz iristea eta ikasmateriala zein mailegatutako liburuak zaintzea eskatzen da.\n• Eskolako elkarbizitza familien, irakasleen eta ikasleen arteko errespetuan oinarritzen da.\n• Liburutegiko liburuen mailegua webguneko erreserbaren bidez edo igandeko saioan koordinatzen da.',
+
+  aboutAdmissionsKa:
+    'სკოლაში მიიღებიან 5-დან 16 წლამდე მოსწავლეები ქართული ენის ცოდნის ნებისმიერი დონით — როგორც დამწყები, ისე თავისუფლად მოსაუბრე ბავშვები.\n\nმოსწავლეთა რეგისტრაცია მიმდინარეობს საიტზე განთავსებული ონლაინ განაცხადის ფორმით. განაცხადის მიღების შემდეგ სკოლის ადმინისტრაცია და მასწავლებლები უკავშირდებიან მშობელს ასაკობრივი ჯგუფისა და გრაფიკის დასაზუსტებლად.\n\nთუ წლიური რეგისტრაცია დროებით დახურულია, შეგიძლიათ მოგვწეროთ საკონტაქტო ფორმით ან დაგვიკავშირდეთ ტელეფონზე +34 633 11 60 20.',
+  aboutAdmissionsEs:
+    'Pueden matricularse niños y jóvenes de 5 a 16 años con cualquier nivel de georgiano: desde principiantes que comienzan con el alfabeto hasta estudiantes que ya leen y escriben.\n\nLa inscripción se solicita a través del formulario en línea disponible en la página principal. Tras recibir la solicitud, el equipo docente contacta con la familia para asignar el grupo de edad adecuado.\n\nSi el periodo anual estuviera cerrado temporalmente, las familias pueden escribir mediante el formulario de contacto o llamar al +34 633 11 60 20.',
+  aboutAdmissionsEu:
+    '5 eta 16 urte bitarteko haur eta gazteek eman dezakete izena, edozein georgiera mailarekin: hasiberriek zein dagoeneko irakurri eta idazten dutenek.\n\nIzen-ematea hasierako orriko lineako inprimakiaren bidez egiten da. Eskaera jaso ondoren, irakasleak familiarekin harremanetan jartzen dira dagokion taldea zehazteko.\n\nUrteko matrikula aldi baterako itxita badago, kontaktu inprimakiaren bidez edo +34 633 11 60 20 telefonora deituta idatz dezakezue.',
+
+  aboutOtherKa:
+    'სკოლის საქმიანობას კოორდინაციას უწევს ასოციაცია „ქართული სახლი“ (Vitoria-Gasteiz) მშობელთა ჩართულობითა და სათემო მხარდაჭერით. ქვემოთ შეგიძლიათ გაეცნოთ სკოლის საჯარო დოკუმენტებს, წესდებასა და სასწავლო ცნობებს.',
+  aboutOtherEs:
+    'La actividad escolar es coordinada por la Asociación "Casa Georgiana" de Vitoria-Gasteiz con la colaboración activa de familias y voluntarios. A continuación puede consultar los documentos públicos y normativas vigentes.',
+  aboutOtherEu:
+    'Eskolaren jarduera Vitoria-Gasteizko "Georgiar Etxea" Elkarteak koordinatzen du familien laguntzarekin. Jarraian eskolako dokumentu publikoak eta araudiak kontsulta ditzakezue.',
+} as const;
+
+export const INITIAL_PUBLIC_DOCUMENTS: PublicDocument[] = [
+  {
+    id: 'doc-school-charter-2026',
+    titleKa: 'ასოციაცია „ქართული სახლისა“ და საკვირაო სკოლის წესდება და მისია',
+    titleEs: 'Estatutos y Misión de la Asociación Casa Georgiana y la Escuela',
+    titleEu: '"Georgiar Etxea" Elkartearen eta Eskolaren Estatutuak eta Misioa',
+    descriptionKa: 'სკოლის დაფუძნების მიზნები, მმართველობის სტრუქტურა და კულტურულ-საგანმანათლებლო პრინციპები.',
+    descriptionEs: 'Objetivos fundacionales, estructura organizativa y principios educativos de la escuela.',
+    descriptionEu: 'Eskolaren sorrera-helburuak, antolaketa-egitura eta hezkuntza-printzipioak.',
+    docType: 'statute',
+    dateLabel: '2026',
+    documentUrl: 'https://www.facebook.com/ilia.martali.skola',
+    isPublished: true,
+  },
+  {
+    id: 'doc-internal-rules-2026',
+    titleKa: 'სკოლის შინაგანაწესი და ქცევის წესები მოსწავლეთა და მშობელთათვის',
+    titleEs: 'Reglamento de Régimen Interno y Normas de Convivencia Escolar',
+    titleEu: 'Eskolako Barne Araudia eta Elkarbizitza Arauak',
+    descriptionKa: 'დასწრების წესი, გაკვეთილების განრიგი, უსაფრთხოება და სასკოლო ბიბლიოთეკით სარგებლობის პირობები.',
+    descriptionEs: 'Normas de asistencia, horarios dominicales, seguridad y reglamento de préstamo bibliotecario.',
+    descriptionEu: 'Bertaratze-arauak, igandeetako ordutegiak, segurtasuna eta liburutegiaren mailegu-arauak.',
+    docType: 'rules',
+    dateLabel: '2026–2027',
+    documentUrl: 'https://www.facebook.com/ilia.martali.skola',
+    isPublished: true,
+  },
+  {
+    id: 'doc-admissions-guide-2026',
+    titleKa: 'მიღების წესი და სასწავლო ჯგუფებში ჩარიცხვის გზამკვლევი',
+    titleEs: 'Guía de Admisión y Matriculación por Grupos de Edad',
+    titleEu: 'Onarpen Gida eta Adin Taldeen Matrikulazioa',
+    descriptionKa: 'ასაკობრივი ჯგუფების განაწილება, საჭირო ინფორმაცია და პირველ კვირა დღეს სასკოლო შეხვედრის პირობები.',
+    descriptionEs: 'Distribución por niveles y edades, requisitos de inscripción y bienvenida a nuevas familias.',
+    descriptionEu: 'Mailen eta adinen banaketa, izen-emate baldintzak eta familia berrientzako harrera.',
+    docType: 'admissions',
+    dateLabel: '2026–2027',
+    documentUrl: 'https://www.facebook.com/ilia.martali.skola',
     isPublished: true,
   },
 ];

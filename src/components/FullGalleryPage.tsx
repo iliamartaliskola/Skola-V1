@@ -18,14 +18,18 @@ export const FullGalleryPage: React.FC<FullGalleryPageProps> = ({
   onBackHome,
 }) => {
   const t = TRANSLATIONS[lang];
-  const [category, setCategory] = useState<'all' | GalleryItem['category']>('all');
+  const [category, setCategory] = useState<'all' | GalleryItem['category'] | 'about'>('all');
   const [localQuery, setLocalQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const filteredItems = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
     return galleryItems.filter((item) => {
-      if (category !== 'all' && item.category !== category) return false;
+      if (category === 'about') {
+        if (!item.showInAbout) return false;
+      } else if (category !== 'all' && item.category !== category) {
+        return false;
+      }
       if (q.length >= 2) {
         const title = pickLocalized(item as unknown as Record<string, unknown>, 'title', lang).toLowerCase();
         return title.includes(q) || item.dateLabel.toLowerCase().includes(q);
@@ -107,6 +111,7 @@ export const FullGalleryPage: React.FC<FullGalleryPageProps> = ({
                   { key: 'events', label: t.galleryEvents },
                   { key: 'library', label: t.galleryLibrary },
                   { key: 'community', label: t.galleryCommunity },
+                  { key: 'about', label: t.galleryAboutTag },
                 ] as const
               ).map((tab) => (
                 <button
@@ -172,8 +177,14 @@ export const FullGalleryPage: React.FC<FullGalleryPageProps> = ({
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center gap-1.5 text-xs text-[#57534E] mb-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#57534E] mb-1">
                         <span>{getCategoryLabel(item.category)}</span>
+                        {item.showInAbout && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[#C58B17]">{t.galleryAboutTag}</span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span>{item.dateLabel}</span>
                       </div>

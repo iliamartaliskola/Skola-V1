@@ -27,6 +27,7 @@ import {
   INITIAL_EVENTS,
   INITIAL_GALLERY,
   INITIAL_PARTNERS,
+  INITIAL_PUBLIC_DOCUMENTS,
 } from '../data/initialContent';
 import {
   BlogPost,
@@ -36,6 +37,7 @@ import {
   ElectronicMaterial,
   GalleryItem,
   Partner,
+  PublicDocument,
   SchoolEvent,
   SchoolSettings,
   StudentRegistration,
@@ -58,6 +60,18 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   scheduleKa: '',
   scheduleEs: '',
   scheduleEu: '',
+  aboutHistoryKa: '',
+  aboutHistoryEs: '',
+  aboutHistoryEu: '',
+  aboutRulesKa: '',
+  aboutRulesEs: '',
+  aboutRulesEu: '',
+  aboutAdmissionsKa: '',
+  aboutAdmissionsEs: '',
+  aboutAdmissionsEu: '',
+  aboutOtherKa: '',
+  aboutOtherEs: '',
+  aboutOtherEu: '',
   address: 'Cl. Reyes Católicos, 20, Vitoria-Gasteiz, Spain, 01013',
   phone: '+34 633 11 60 20',
   email: 'ilia.martali.skola@gmail.com',
@@ -108,6 +122,18 @@ export async function adminSaveSchoolSettings(settings: SchoolSettings) {
       scheduleKa: (settings.scheduleKa || '').trim().slice(0, 120),
       scheduleEs: (settings.scheduleEs || '').trim().slice(0, 120),
       scheduleEu: (settings.scheduleEu || '').trim().slice(0, 120),
+      aboutHistoryKa: (settings.aboutHistoryKa || '').trim().slice(0, 15000),
+      aboutHistoryEs: (settings.aboutHistoryEs || '').trim().slice(0, 15000),
+      aboutHistoryEu: (settings.aboutHistoryEu || '').trim().slice(0, 15000),
+      aboutRulesKa: (settings.aboutRulesKa || '').trim().slice(0, 15000),
+      aboutRulesEs: (settings.aboutRulesEs || '').trim().slice(0, 15000),
+      aboutRulesEu: (settings.aboutRulesEu || '').trim().slice(0, 15000),
+      aboutAdmissionsKa: (settings.aboutAdmissionsKa || '').trim().slice(0, 15000),
+      aboutAdmissionsEs: (settings.aboutAdmissionsEs || '').trim().slice(0, 15000),
+      aboutAdmissionsEu: (settings.aboutAdmissionsEu || '').trim().slice(0, 15000),
+      aboutOtherKa: (settings.aboutOtherKa || '').trim().slice(0, 15000),
+      aboutOtherEs: (settings.aboutOtherEs || '').trim().slice(0, 15000),
+      aboutOtherEu: (settings.aboutOtherEu || '').trim().slice(0, 15000),
       address: (settings.address || '').trim().slice(0, 200),
       phone: (settings.phone || '').trim().slice(0, 40),
       email: (settings.email || '').trim().slice(0, 120),
@@ -408,6 +434,28 @@ export async function seedInitialContentToFirestore(): Promise<number> {
           .map((u) => u.trim().slice(0, 500))
           .filter(Boolean)
           .slice(0, 30),
+        showInAbout: Boolean(item.showInAbout),
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      count++;
+    }
+  }
+
+  const existingDocs = await getDocs(collection(db, 'publicDocuments'));
+  if (existingDocs.empty) {
+    for (const d of INITIAL_PUBLIC_DOCUMENTS) {
+      batch.set(doc(db, 'publicDocuments', d.id), {
+        titleKa: d.titleKa,
+        titleEs: d.titleEs || '',
+        titleEu: d.titleEu || '',
+        descriptionKa: d.descriptionKa || '',
+        descriptionEs: d.descriptionEs || '',
+        descriptionEu: d.descriptionEu || '',
+        docType: d.docType,
+        dateLabel: d.dateLabel,
+        documentUrl: d.documentUrl,
         isPublished: true,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -476,6 +524,42 @@ export async function seedInitialPartnersToFirestore(): Promise<number> {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'partners_seed');
+    }
+  }
+  return count;
+}
+
+export async function seedInitialPublicDocumentsToFirestore(): Promise<number> {
+  const existingDocs = await getDocs(collection(db, 'publicDocuments'));
+  const existingIds = new Set(existingDocs.docs.map((d) => d.id));
+  const batch = writeBatch(db);
+  let count = 0;
+
+  for (const d of INITIAL_PUBLIC_DOCUMENTS) {
+    if (!existingIds.has(d.id)) {
+      batch.set(doc(db, 'publicDocuments', d.id), {
+        titleKa: d.titleKa,
+        titleEs: d.titleEs || '',
+        titleEu: d.titleEu || '',
+        descriptionKa: d.descriptionKa || '',
+        descriptionEs: d.descriptionEs || '',
+        descriptionEu: d.descriptionEu || '',
+        docType: d.docType,
+        dateLabel: d.dateLabel,
+        documentUrl: d.documentUrl,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      count++;
+    }
+  }
+
+  if (count > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'publicDocuments_seed');
     }
   }
   return count;
@@ -680,6 +764,32 @@ export async function adminCreateGalleryItem(item: Omit<GalleryItem, 'id' | 'cre
       dateLabel: item.dateLabel.trim().slice(0, 40),
       imageUrl: coverUrl,
       images,
+      showInAbout: Boolean(item.showInAbout),
+      isPublished: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminCreatePublicDocument(
+  pubDoc: Omit<PublicDocument, 'id' | 'createdAt' | 'updatedAt'>,
+) {
+  const id = `doc-${Date.now()}`;
+  const path = `publicDocuments/${id}`;
+  try {
+    await setDoc(doc(db, 'publicDocuments', id), {
+      titleKa: pubDoc.titleKa.trim().slice(0, 160),
+      titleEs: (pubDoc.titleEs || '').trim().slice(0, 160),
+      titleEu: (pubDoc.titleEu || '').trim().slice(0, 160),
+      descriptionKa: (pubDoc.descriptionKa || '').trim().slice(0, 1500),
+      descriptionEs: (pubDoc.descriptionEs || '').trim().slice(0, 1500),
+      descriptionEu: (pubDoc.descriptionEu || '').trim().slice(0, 1500),
+      docType: pubDoc.docType,
+      dateLabel: pubDoc.dateLabel.trim().slice(0, 60),
+      documentUrl: pubDoc.documentUrl.trim().slice(0, 500),
       isPublished: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -832,7 +942,32 @@ export async function adminUpdateGalleryItem(
     } else if (item.imageUrl !== undefined) {
       payload.imageUrl = item.imageUrl.trim().slice(0, 500);
     }
+    if (item.showInAbout !== undefined) {
+      payload.showInAbout = Boolean(item.showInAbout);
+    }
     await updateDoc(doc(db, 'galleryItems', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminUpdatePublicDocument(
+  id: string,
+  pubDoc: Partial<Omit<PublicDocument, 'id' | 'createdAt' | 'updatedAt'>>,
+) {
+  const path = `publicDocuments/${id}`;
+  try {
+    const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (pubDoc.titleKa !== undefined) payload.titleKa = pubDoc.titleKa.trim().slice(0, 160);
+    if (pubDoc.titleEs !== undefined) payload.titleEs = pubDoc.titleEs.trim().slice(0, 160);
+    if (pubDoc.titleEu !== undefined) payload.titleEu = pubDoc.titleEu.trim().slice(0, 160);
+    if (pubDoc.descriptionKa !== undefined) payload.descriptionKa = pubDoc.descriptionKa.trim().slice(0, 1500);
+    if (pubDoc.descriptionEs !== undefined) payload.descriptionEs = pubDoc.descriptionEs.trim().slice(0, 1500);
+    if (pubDoc.descriptionEu !== undefined) payload.descriptionEu = pubDoc.descriptionEu.trim().slice(0, 1500);
+    if (pubDoc.docType !== undefined) payload.docType = pubDoc.docType;
+    if (pubDoc.dateLabel !== undefined) payload.dateLabel = pubDoc.dateLabel.trim().slice(0, 60);
+    if (pubDoc.documentUrl !== undefined) payload.documentUrl = pubDoc.documentUrl.trim().slice(0, 500);
+    await updateDoc(doc(db, 'publicDocuments', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

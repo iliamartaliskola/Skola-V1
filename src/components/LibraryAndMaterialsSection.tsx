@@ -118,37 +118,63 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
             </h2>
           </div>
 
-          <div
-            role="tablist"
-            aria-label={t.libraryTitle}
-            className="inline-flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg self-start"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'books'}
-              onClick={() => onTabChange('books')}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === 'books'
-                  ? 'bg-white text-[#8B1E24] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
+          <div className="flex flex-col items-start lg:items-end gap-2.5 self-start md:self-auto shrink-0">
+            <div
+              role="tablist"
+              aria-label={t.libraryTitle}
+              className="inline-flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg"
             >
-              {t.tabBooks}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'materials'}
-              onClick={() => onTabChange('materials')}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === 'materials'
-                  ? 'bg-white text-[#8B1E24] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              {t.tabMaterials}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'books'}
+                onClick={() => onTabChange('books')}
+                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeTab === 'books'
+                    ? 'bg-white text-[#8B1E24] shadow-sm'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                {t.tabBooks}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'materials'}
+                onClick={() => onTabChange('materials')}
+                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeTab === 'materials'
+                    ? 'bg-white text-[#8B1E24] shadow-sm'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                {t.tabMaterials}
+              </button>
+            </div>
+
+            {activeTab === 'books' ? (
+              <a
+                href={routePaths.library()}
+                onClick={(e) => handleLinkClick(e, onOpenFullLibrary)}
+                className="hidden lg:inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <span className="tabular-nums">
+                  {t.openFullLibraryBtn} ({books.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            ) : (
+              <a
+                href={routePaths.materials()}
+                onClick={(e) => handleLinkClick(e, onOpenFullMaterials)}
+                className="hidden lg:inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <span className="tabular-nums">
+                  {t.openFullMaterialsBtn} ({materials.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            )}
           </div>
         </div>
 
@@ -269,7 +295,7 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
               })}
             </div>
 
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex justify-center lg:hidden">
               <a
                 href={routePaths.library()}
                 onClick={(e) => handleLinkClick(e, onOpenFullLibrary)}
@@ -371,7 +397,7 @@ export const LibraryAndMaterialsSection: React.FC<LibraryAndMaterialsSectionProp
               })}
             </div>
 
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex justify-center lg:hidden">
               <a
                 href={routePaths.materials()}
                 onClick={(e) => handleLinkClick(e, onOpenFullMaterials)}

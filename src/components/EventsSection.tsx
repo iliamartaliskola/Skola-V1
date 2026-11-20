@@ -61,33 +61,46 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
             </h2>
           </div>
 
-          <div
-            role="tablist"
-            aria-label={t.eventsTitle}
-            className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg self-start"
-          >
-            {(
-              [
-                { key: 'all', label: t.filterAll },
-                { key: 'upcoming', label: t.filterUpcoming },
-                { key: 'completed', label: t.filterCompleted },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={filter === tab.key}
-                onClick={() => setFilter(tab.key)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  filter === tab.key
-                    ? 'bg-white text-[#8B1E24] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="flex flex-col items-start lg:items-end gap-2.5 self-start md:self-auto shrink-0">
+            <div
+              role="tablist"
+              aria-label={t.eventsTitle}
+              className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg"
+            >
+              {(
+                [
+                  { key: 'all', label: t.filterAll },
+                  { key: 'upcoming', label: t.filterUpcoming },
+                  { key: 'completed', label: t.filterCompleted },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab.key}
+                  onClick={() => setFilter(tab.key)}
+                  className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    filter === tab.key
+                      ? 'bg-white text-[#8B1E24] shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <a
+              href={routePaths.projects()}
+              onClick={(e) => handleLinkClick(e, onOpenFullProjects)}
+              className="hidden lg:inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <span className="tabular-nums">
+                {t.openFullProjectsBtn} ({events.length})
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
           </div>
         </div>
 
@@ -169,7 +182,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
           </div>
         )}
 
-        <div className="mt-8 flex justify-center">
+        <div className="mt-8 flex justify-center lg:hidden">
           <a
             href={routePaths.projects()}
             onClick={(e) => handleLinkClick(e, onOpenFullProjects)}

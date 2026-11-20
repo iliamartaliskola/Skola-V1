@@ -89,7 +89,7 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
           <a
             href={routePaths.blog()}
             onClick={(e) => handleLinkClick(e, onOpenFullBlog)}
-            className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto"
+            className="hidden lg:inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
           >
             <span className="tabular-nums">
               {t.openFullBlogBtn} ({blogPosts.length})
@@ -100,7 +100,8 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
 
         {/* Editorial Blog 3-Tier Salience */}
         {leadPost && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-14 mb-14 border-b border-[#E5DDD0]">
+          <div className="pb-14 mb-14 border-b border-[#E5DDD0]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Lead Story */}
             <article className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl overflow-hidden flex flex-col">
               <a
@@ -214,6 +215,20 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                 );
               })}
             </div>
+            </div>
+
+            <div className="mt-8 flex justify-center lg:hidden">
+              <a
+                href={routePaths.blog()}
+                onClick={(e) => handleLinkClick(e, onOpenFullBlog)}
+                className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors whitespace-nowrap"
+              >
+                <span className="tabular-nums">
+                  {t.openFullBlogBtn} ({blogPosts.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
           </div>
         )}
 
@@ -245,6 +260,17 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
                 </button>
               ))}
             </div>
+
+            <a
+              href={routePaths.gallery()}
+              onClick={(e) => handleLinkClick(e, onOpenFullGallery)}
+              className="hidden lg:inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <span className="tabular-nums">
+                {t.openFullGalleryBtn} ({galleryItems.length})
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -305,7 +331,7 @@ export const GalleryAndBlogSection: React.FC<GalleryAndBlogSectionProps> = ({
             })}
           </div>
 
-          <div className="mt-8 flex justify-center">
+          <div className="mt-8 flex justify-center lg:hidden">
             <a
               href={routePaths.gallery()}
               onClick={(e) => handleLinkClick(e, onOpenFullGallery)}

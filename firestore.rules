@@ -149,7 +149,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'titleKa', 'titleEs', 'titleEu',
           'descriptionKa', 'descriptionEs', 'descriptionEu',
-          'eventType', 'dateLabel', 'location', 'imageUrl', 'isPublished',
+          'eventType', 'dateLabel', 'eventDate', 'location', 'imageUrl', 'isPublished',
           'createdAt', 'updatedAt'
         ]) &&
         data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
@@ -160,8 +160,35 @@ service cloud.firestore {
         isOptionalString(data, 'descriptionEu', 15000) &&
         data.eventType in ['upcoming', 'completed'] &&
         data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+        (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 20 && (data.eventDate == '' || data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
         data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
         isOptionalString(data, 'imageUrl', 500) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarNote(data) {
+      return data.keys().hasAll([
+          'titleKa', 'eventDate', 'noteType', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'noteKa', 'noteEs', 'noteEu',
+          'eventDate', 'timeLabel', 'noteType', 'category', 'isPublished',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.titleKa is string && data.titleKa.size() >= 1 && data.titleKa.size() <= 160 &&
+        isOptionalString(data, 'titleEs', 160) &&
+        isOptionalString(data, 'titleEu', 160) &&
+        isOptionalString(data, 'noteKa', 1500) &&
+        isOptionalString(data, 'noteEs', 1500) &&
+        isOptionalString(data, 'noteEu', 1500) &&
+        data.eventDate is string && data.eventDate.size() >= 10 && data.eventDate.size() <= 20 &&
+        data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isOptionalString(data, 'timeLabel', 40) &&
+        data.noteType in ['meeting', 'notice', 'holiday'] &&
+        isOptionalString(data, 'category', 80) &&
         data.isPublished is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -308,10 +335,77 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPollOption(opt) {
+      return opt is map &&
+        opt.keys().hasAll(['labelKa']) &&
+        opt.keys().hasOnly(['labelKa', 'labelEs', 'labelEu']) &&
+        opt.labelKa is string && opt.labelKa.size() >= 1 && opt.labelKa.size() <= 140 &&
+        isOptionalString(opt, 'labelEs', 140) &&
+        isOptionalString(opt, 'labelEu', 140);
+    }
+
+    function isValidPollCounts(counts) {
+      return counts is map &&
+        counts.keys().hasAll(['o0', 'o1', 'o2', 'o3', 'o4', 'o5']) &&
+        counts.keys().hasOnly(['o0', 'o1', 'o2', 'o3', 'o4', 'o5']) &&
+        counts.o0 is int && counts.o0 >= 0 && counts.o0 <= 1000000 &&
+        counts.o1 is int && counts.o1 >= 0 && counts.o1 <= 1000000 &&
+        counts.o2 is int && counts.o2 >= 0 && counts.o2 <= 1000000 &&
+        counts.o3 is int && counts.o3 >= 0 && counts.o3 <= 1000000 &&
+        counts.o4 is int && counts.o4 >= 0 && counts.o4 <= 1000000 &&
+        counts.o5 is int && counts.o5 >= 0 && counts.o5 <= 1000000;
+    }
+
+    function isValidSinglePollVote(newCounts, oldCounts, optLen) {
+      return (
+        (optLen > 0 && newCounts.o0 == oldCounts.o0 + 1 && newCounts.o1 == oldCounts.o1 && newCounts.o2 == oldCounts.o2 && newCounts.o3 == oldCounts.o3 && newCounts.o4 == oldCounts.o4 && newCounts.o5 == oldCounts.o5) ||
+        (optLen > 1 && newCounts.o1 == oldCounts.o1 + 1 && newCounts.o0 == oldCounts.o0 && newCounts.o2 == oldCounts.o2 && newCounts.o3 == oldCounts.o3 && newCounts.o4 == oldCounts.o4 && newCounts.o5 == oldCounts.o5) ||
+        (optLen > 2 && newCounts.o2 == oldCounts.o2 + 1 && newCounts.o0 == oldCounts.o0 && newCounts.o1 == oldCounts.o1 && newCounts.o3 == oldCounts.o3 && newCounts.o4 == oldCounts.o4 && newCounts.o5 == oldCounts.o5) ||
+        (optLen > 3 && newCounts.o3 == oldCounts.o3 + 1 && newCounts.o0 == oldCounts.o0 && newCounts.o1 == oldCounts.o1 && newCounts.o2 == oldCounts.o2 && newCounts.o4 == oldCounts.o4 && newCounts.o5 == oldCounts.o5) ||
+        (optLen > 4 && newCounts.o4 == oldCounts.o4 + 1 && newCounts.o0 == oldCounts.o0 && newCounts.o1 == oldCounts.o1 && newCounts.o2 == oldCounts.o2 && newCounts.o3 == oldCounts.o3 && newCounts.o5 == oldCounts.o5) ||
+        (optLen > 5 && newCounts.o5 == oldCounts.o5 + 1 && newCounts.o0 == oldCounts.o0 && newCounts.o1 == oldCounts.o1 && newCounts.o2 == oldCounts.o2 && newCounts.o3 == oldCounts.o3 && newCounts.o4 == oldCounts.o4)
+      );
+    }
+
+    function isValidPoll(data) {
+      return data.keys().hasAll([
+          'questionKa', 'options', 'counts', 'totalVotes',
+          'allowVoting', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'questionKa', 'questionEs', 'questionEu',
+          'descriptionKa', 'descriptionEs', 'descriptionEu',
+          'options', 'counts', 'totalVotes', 'closesAtLabel', 'lastVoterId',
+          'allowVoting', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.questionKa is string && data.questionKa.size() >= 1 && data.questionKa.size() <= 240 &&
+        isOptionalString(data, 'questionEs', 240) &&
+        isOptionalString(data, 'questionEu', 240) &&
+        isOptionalString(data, 'descriptionKa', 600) &&
+        isOptionalString(data, 'descriptionEs', 600) &&
+        isOptionalString(data, 'descriptionEu', 600) &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+        isValidPollOption(data.options[0]) &&
+        isValidPollOption(data.options[1]) &&
+        isValidPollCounts(data.counts) &&
+        data.totalVotes is int && data.totalVotes >= 0 && data.totalVotes <= 6000000 &&
+        isOptionalString(data, 'closesAtLabel', 60) &&
+        (!('lastVoterId' in data) || isValidId(data.lastVoterId)) &&
+        data.allowVoting is bool &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidSchoolSettings(data) {
       return data.keys().hasAll(['registrationOpen', 'updatedAt']) &&
         data.keys().hasOnly([
           'registrationOpen',
+          'pollsEnabled',
+          'announcementEnabled',
+          'announcementTextKa', 'announcementTextEs', 'announcementTextEu',
+          'announcementLinkLabelKa', 'announcementLinkLabelEs', 'announcementLinkLabelEu',
+          'announcementUrl',
           'registrationNoticeKa', 'registrationNoticeEs', 'registrationNoticeEu',
           'heroTitleKa', 'heroTitleEs', 'heroTitleEu',
           'heroSubtitleKa', 'heroSubtitleEs', 'heroSubtitleEu',
@@ -326,6 +420,15 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         data.registrationOpen is bool &&
+        (!('pollsEnabled' in data) || data.pollsEnabled is bool) &&
+        (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
+        isOptionalString(data, 'announcementTextKa', 240) &&
+        isOptionalString(data, 'announcementTextEs', 240) &&
+        isOptionalString(data, 'announcementTextEu', 240) &&
+        isOptionalString(data, 'announcementLinkLabelKa', 80) &&
+        isOptionalString(data, 'announcementLinkLabelEs', 80) &&
+        isOptionalString(data, 'announcementLinkLabelEu', 80) &&
+        isOptionalString(data, 'announcementUrl', 300) &&
         isOptionalString(data, 'registrationNoticeKa', 1500) &&
         isOptionalString(data, 'registrationNoticeEs', 1500) &&
         isOptionalString(data, 'registrationNoticeEu', 1500) &&
@@ -466,7 +569,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'titleKa', 'titleEs', 'titleEu',
           'descriptionKa', 'descriptionEs', 'descriptionEu',
-          'eventType', 'dateLabel', 'location', 'imageUrl', 'isPublished', 'updatedAt'
+          'eventType', 'dateLabel', 'eventDate', 'location', 'imageUrl', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(eventId) && isAdmin();
     }
@@ -584,6 +687,89 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status']);
       allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 11. Community Polls (Public Read + Strict Single-Vote Increment, Admin Full Manage)
+    match /polls/{pollId} {
+      allow get: if isValidId(pollId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(pollId) && isAdmin() &&
+        isValidPoll(incoming()) &&
+        incoming().totalVotes == 0 &&
+        incoming().counts.o0 == 0 && incoming().counts.o1 == 0 && incoming().counts.o2 == 0 &&
+        incoming().counts.o3 == 0 && incoming().counts.o4 == 0 && incoming().counts.o5 == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(pollId) &&
+        isValidPoll(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'questionKa', 'questionEs', 'questionEu',
+              'descriptionKa', 'descriptionEs', 'descriptionEu',
+              'options', 'counts', 'totalVotes', 'closesAtLabel',
+              'allowVoting', 'isPublished', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().isPublished == true &&
+            existing().allowVoting == true &&
+            (!exists(/databases/$(database)/documents/settings/school) ||
+              !('pollsEnabled' in get(/databases/$(database)/documents/settings/school).data) ||
+              get(/databases/$(database)/documents/settings/school).data.pollsEnabled == true) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'counts', 'totalVotes', 'lastVoterId', 'updatedAt'
+            ]) &&
+            ('lastVoterId' in incoming()) &&
+            isValidId(incoming().lastVoterId) &&
+            incoming().lastVoterId.size() >= 16 &&
+            !exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(incoming().lastVoterId)) &&
+            existsAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(incoming().lastVoterId)) &&
+            getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(incoming().lastVoterId)).data.createdAt == request.time &&
+            incoming().totalVotes == existing().totalVotes + 1 &&
+            isValidSinglePollVote(incoming().counts, existing().counts, existing().options.size())
+          )
+        );
+      allow delete: if isValidId(pollId) && isAdmin();
+
+      match /votes/{deviceId} {
+        allow get: if isValidId(pollId) && isValidId(deviceId);
+        allow list: if isBootstrapAdmin();
+        allow create: if isValidId(pollId) && isValidId(deviceId) &&
+          deviceId.size() >= 16 &&
+          !exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(deviceId)) &&
+          incoming().keys().hasAll(['optionIndex', 'createdAt']) &&
+          incoming().keys().hasOnly(['optionIndex', 'createdAt']) &&
+          incoming().optionIndex is int &&
+          incoming().optionIndex >= 0 &&
+          incoming().optionIndex <= 5 &&
+          incoming().createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/polls/$(pollId)).data.lastVoterId == deviceId &&
+          getAfter(/databases/$(database)/documents/polls/$(pollId)).data.totalVotes == get(/databases/$(database)/documents/polls/$(pollId)).data.totalVotes + 1;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // 12. Calendar Notes (One-time meetings, short announcements, custom holidays - Public Read, Admin Write)
+    match /calendarNotes/{noteId} {
+      allow get: if isValidId(noteId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(noteId) && isAdmin() &&
+        isValidCalendarNote(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(noteId) && isAdmin() &&
+        isValidCalendarNote(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleKa', 'titleEs', 'titleEu',
+          'noteKa', 'noteEs', 'noteEu',
+          'eventDate', 'timeLabel', 'noteType', 'category', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(noteId) && isAdmin();
     }
   }
 }

@@ -27,16 +27,21 @@ import {
   INITIAL_EVENTS,
   INITIAL_GALLERY,
   INITIAL_PARTNERS,
+  INITIAL_POLLS,
   INITIAL_PUBLIC_DOCUMENTS,
 } from '../data/initialContent';
 import {
   BlogPost,
   Book,
   BookReservation,
+  CalendarNote,
   ContactMessage,
   ElectronicMaterial,
   GalleryItem,
   Partner,
+  Poll,
+  PollCounts,
+  PollOption,
   PublicDocument,
   SchoolEvent,
   SchoolSettings,
@@ -45,6 +50,15 @@ import {
 
 export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   registrationOpen: true,
+  pollsEnabled: true,
+  announcementEnabled: false,
+  announcementTextKa: '',
+  announcementTextEs: '',
+  announcementTextEu: '',
+  announcementLinkLabelKa: '',
+  announcementLinkLabelEs: '',
+  announcementLinkLabelEu: '',
+  announcementUrl: '',
   registrationNoticeKa: '',
   registrationNoticeEs: '',
   registrationNoticeEu: '',
@@ -107,6 +121,15 @@ export async function adminSaveSchoolSettings(settings: SchoolSettings) {
   try {
     await setDoc(doc(db, 'settings', 'school'), {
       registrationOpen: Boolean(settings.registrationOpen),
+      pollsEnabled: settings.pollsEnabled !== false,
+      announcementEnabled: Boolean(settings.announcementEnabled),
+      announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
+      announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
+      announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
+      announcementLinkLabelKa: (settings.announcementLinkLabelKa || '').trim().slice(0, 80),
+      announcementLinkLabelEs: (settings.announcementLinkLabelEs || '').trim().slice(0, 80),
+      announcementLinkLabelEu: (settings.announcementLinkLabelEu || '').trim().slice(0, 80),
+      announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
       registrationNoticeKa: (settings.registrationNoticeKa || '').trim().slice(0, 1500),
       registrationNoticeEs: (settings.registrationNoticeEs || '').trim().slice(0, 1500),
       registrationNoticeEu: (settings.registrationNoticeEu || '').trim().slice(0, 1500),
@@ -364,6 +387,7 @@ export async function seedInitialContentToFirestore(): Promise<number> {
         descriptionEu: ev.descriptionEu || '',
         eventType: ev.eventType,
         dateLabel: ev.dateLabel,
+        eventDate: ev.eventDate || '',
         location: ev.location,
         imageUrl: ev.imageUrl || '',
         isPublished: true,
@@ -484,6 +508,33 @@ export async function seedInitialContentToFirestore(): Promise<number> {
     }
   }
 
+  const existingPolls = await getDocs(collection(db, 'polls'));
+  if (existingPolls.empty) {
+    for (const poll of INITIAL_POLLS) {
+      batch.set(doc(db, 'polls', poll.id), {
+        questionKa: poll.questionKa,
+        questionEs: poll.questionEs || '',
+        questionEu: poll.questionEu || '',
+        descriptionKa: poll.descriptionKa || '',
+        descriptionEs: poll.descriptionEs || '',
+        descriptionEu: poll.descriptionEu || '',
+        options: poll.options.map((o) => ({
+          labelKa: o.labelKa.trim().slice(0, 140),
+          labelEs: (o.labelEs || '').trim().slice(0, 140),
+          labelEu: (o.labelEu || '').trim().slice(0, 140),
+        })),
+        counts: { o0: 0, o1: 0, o2: 0, o3: 0, o4: 0, o5: 0 },
+        totalVotes: 0,
+        closesAtLabel: poll.closesAtLabel || '',
+        allowVoting: true,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      count++;
+    }
+  }
+
   if (count > 0) {
     try {
       await batch.commit();
@@ -563,6 +614,160 @@ export async function seedInitialPublicDocumentsToFirestore(): Promise<number> {
     }
   }
   return count;
+}
+
+export async function seedInitialPollsToFirestore(): Promise<number> {
+  const existingPolls = await getDocs(collection(db, 'polls'));
+  const existingIds = new Set(existingPolls.docs.map((d) => d.id));
+  const batch = writeBatch(db);
+  let count = 0;
+
+  for (const poll of INITIAL_POLLS) {
+    if (!existingIds.has(poll.id)) {
+      batch.set(doc(db, 'polls', poll.id), {
+        questionKa: poll.questionKa,
+        questionEs: poll.questionEs || '',
+        questionEu: poll.questionEu || '',
+        descriptionKa: poll.descriptionKa || '',
+        descriptionEs: poll.descriptionEs || '',
+        descriptionEu: poll.descriptionEu || '',
+        options: poll.options.map((o) => ({
+          labelKa: o.labelKa.trim().slice(0, 140),
+          labelEs: (o.labelEs || '').trim().slice(0, 140),
+          labelEu: (o.labelEu || '').trim().slice(0, 140),
+        })),
+        counts: { o0: 0, o1: 0, o2: 0, o3: 0, o4: 0, o5: 0 },
+        totalVotes: 0,
+        closesAtLabel: poll.closesAtLabel || '',
+        allowVoting: true,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      count++;
+    }
+  }
+
+  if (count > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'polls_seed');
+    }
+  }
+  return count;
+}
+
+function normalizePollOptions(options: PollOption[]): PollOption[] {
+  return options
+    .map((o) => ({
+      labelKa: (o.labelKa || o.labelEs || o.labelEu || '').trim().slice(0, 140),
+      labelEs: (o.labelEs || '').trim().slice(0, 140),
+      labelEu: (o.labelEu || '').trim().slice(0, 140),
+    }))
+    .filter((o) => o.labelKa.length > 0)
+    .slice(0, 6);
+}
+
+export async function fetchDeviceVotesForPolls(
+  pollIds: string[],
+  deviceId: string,
+): Promise<Record<string, number>> {
+  const result: Record<string, number> = {};
+  if (!deviceId || pollIds.length === 0) return result;
+  await Promise.all(
+    pollIds.map(async (pollId) => {
+      try {
+        const voteSnap = await getDoc(doc(db, 'polls', pollId, 'votes', deviceId));
+        if (voteSnap.exists()) {
+          const idx = Number(voteSnap.data()?.optionIndex);
+          if (Number.isInteger(idx) && idx >= 0 && idx <= 5) {
+            result[pollId] = idx;
+          }
+        }
+      } catch {
+        // Ignore single vote ledger check errors
+      }
+    }),
+  );
+  return result;
+}
+
+export async function voteInPoll(
+  pollId: string,
+  optionIndex: number,
+  deviceId: string,
+): Promise<{ alreadyVoted: boolean; optionIndex: number; counts?: PollCounts } | void> {
+  if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 5) {
+    throw new Error('Invalid poll option');
+  }
+  if (!deviceId || !/^[a-zA-Z0-9_-]{16,120}$/.test(deviceId)) {
+    throw new Error('Invalid device identifier');
+  }
+
+  const path = `polls/${pollId}`;
+  const pollRef = doc(db, 'polls', pollId);
+  const voteRef = doc(db, 'polls', pollId, 'votes', deviceId);
+  const countKeys: Array<keyof PollCounts> = ['o0', 'o1', 'o2', 'o3', 'o4', 'o5'];
+  const targetKey = countKeys[optionIndex];
+
+  try {
+    const existingVoteSnap = await getDoc(voteRef);
+    if (existingVoteSnap.exists()) {
+      const recordedIdx = Number(existingVoteSnap.data()?.optionIndex);
+      return {
+        alreadyVoted: true,
+        optionIndex: Number.isInteger(recordedIdx) ? recordedIdx : optionIndex,
+      };
+    }
+
+    const pollSnap = await getDoc(pollRef);
+    if (!pollSnap.exists()) {
+      throw new Error('Poll does not exist');
+    }
+    const data = pollSnap.data() as Poll;
+    if (!data.isPublished || !data.allowVoting) {
+      throw new Error('Voting is closed for this poll');
+    }
+    if (!Array.isArray(data.options) || optionIndex >= data.options.length) {
+      throw new Error('Invalid poll option index');
+    }
+
+    const prevCounts: PollCounts = {
+      o0: Number(data.counts?.o0 || 0),
+      o1: Number(data.counts?.o1 || 0),
+      o2: Number(data.counts?.o2 || 0),
+      o3: Number(data.counts?.o3 || 0),
+      o4: Number(data.counts?.o4 || 0),
+      o5: Number(data.counts?.o5 || 0),
+    };
+    const nextCounts: PollCounts = {
+      ...prevCounts,
+      [targetKey]: prevCounts[targetKey] + 1,
+    };
+    const nextTotal = Number(data.totalVotes || 0) + 1;
+
+    const batch = writeBatch(db);
+    batch.set(voteRef, {
+      optionIndex,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(pollRef, {
+      counts: nextCounts,
+      totalVotes: nextTotal,
+      lastVoterId: deviceId,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    return {
+      alreadyVoted: false,
+      optionIndex,
+      counts: nextCounts,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function updateReservationStatus(
@@ -659,6 +864,8 @@ export async function adminCreateBook(book: Omit<Book, 'id' | 'createdAt' | 'upd
 export async function adminCreateEvent(event: Omit<SchoolEvent, 'id' | 'createdAt' | 'updatedAt'>) {
   const id = `event-${Date.now()}`;
   const path = `events/${id}`;
+  const rawIsoDate = (event.eventDate || '').trim();
+  const normalizedEventDate = /^\d{4}-\d{2}-\d{2}$/.test(rawIsoDate) ? rawIsoDate : '';
   try {
     await setDoc(doc(db, 'events', id), {
       ...event,
@@ -669,6 +876,7 @@ export async function adminCreateEvent(event: Omit<SchoolEvent, 'id' | 'createdA
       descriptionEs: (event.descriptionEs || '').trim().slice(0, 15000),
       descriptionEu: (event.descriptionEu || '').trim().slice(0, 15000),
       dateLabel: event.dateLabel.trim().slice(0, 60),
+      eventDate: normalizedEventDate,
       location: event.location.trim().slice(0, 120),
       imageUrl: (event.imageUrl || '').trim().slice(0, 500),
       isPublished: true,
@@ -863,6 +1071,10 @@ export async function adminUpdateEvent(
     if (event.descriptionEu !== undefined) payload.descriptionEu = event.descriptionEu.trim().slice(0, 15000);
     if (event.eventType !== undefined) payload.eventType = event.eventType;
     if (event.dateLabel !== undefined) payload.dateLabel = event.dateLabel.trim().slice(0, 60);
+    if (event.eventDate !== undefined) {
+      const cleanIso = event.eventDate.trim();
+      payload.eventDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanIso) ? cleanIso : '';
+    }
     if (event.location !== undefined) payload.location = event.location.trim().slice(0, 120);
     if (event.imageUrl !== undefined) payload.imageUrl = event.imageUrl.trim().slice(0, 500);
     await updateDoc(doc(db, 'events', id), payload);
@@ -989,6 +1201,128 @@ export async function adminUpdatePartner(
     if (partner.category !== undefined) payload.category = partner.category.trim().slice(0, 60);
     if (partner.websiteUrl !== undefined) payload.websiteUrl = partner.websiteUrl.trim().slice(0, 300);
     await updateDoc(doc(db, 'partners', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminCreatePoll(
+  poll: Omit<Poll, 'id' | 'counts' | 'totalVotes' | 'createdAt' | 'updatedAt' | 'isSeedOnly'>,
+) {
+  const id = `poll-${Date.now()}`;
+  const path = `polls/${id}`;
+  const options = normalizePollOptions(poll.options);
+  if (options.length < 2) {
+    throw new Error('A poll requires at least 2 options');
+  }
+  try {
+    await setDoc(doc(db, 'polls', id), {
+      questionKa: poll.questionKa.trim().slice(0, 240),
+      questionEs: (poll.questionEs || '').trim().slice(0, 240),
+      questionEu: (poll.questionEu || '').trim().slice(0, 240),
+      descriptionKa: (poll.descriptionKa || '').trim().slice(0, 600),
+      descriptionEs: (poll.descriptionEs || '').trim().slice(0, 600),
+      descriptionEu: (poll.descriptionEu || '').trim().slice(0, 600),
+      options,
+      counts: { o0: 0, o1: 0, o2: 0, o3: 0, o4: 0, o5: 0 },
+      totalVotes: 0,
+      closesAtLabel: (poll.closesAtLabel || '').trim().slice(0, 60),
+      allowVoting: Boolean(poll.allowVoting),
+      isPublished: poll.isPublished !== false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminUpdatePoll(
+  id: string,
+  poll: Partial<Omit<Poll, 'id' | 'createdAt' | 'updatedAt' | 'isSeedOnly'>>,
+) {
+  const path = `polls/${id}`;
+  try {
+    const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (poll.questionKa !== undefined) payload.questionKa = poll.questionKa.trim().slice(0, 240);
+    if (poll.questionEs !== undefined) payload.questionEs = poll.questionEs.trim().slice(0, 240);
+    if (poll.questionEu !== undefined) payload.questionEu = poll.questionEu.trim().slice(0, 240);
+    if (poll.descriptionKa !== undefined) payload.descriptionKa = poll.descriptionKa.trim().slice(0, 600);
+    if (poll.descriptionEs !== undefined) payload.descriptionEs = poll.descriptionEs.trim().slice(0, 600);
+    if (poll.descriptionEu !== undefined) payload.descriptionEu = poll.descriptionEu.trim().slice(0, 600);
+    if (poll.options !== undefined) {
+      const options = normalizePollOptions(poll.options);
+      if (options.length < 2) {
+        throw new Error('A poll requires at least 2 options');
+      }
+      payload.options = options;
+    }
+    if (poll.counts !== undefined) payload.counts = poll.counts;
+    if (poll.totalVotes !== undefined) payload.totalVotes = poll.totalVotes;
+    if (poll.closesAtLabel !== undefined) payload.closesAtLabel = poll.closesAtLabel.trim().slice(0, 60);
+    if (poll.allowVoting !== undefined) payload.allowVoting = Boolean(poll.allowVoting);
+    if (poll.isPublished !== undefined) payload.isPublished = Boolean(poll.isPublished);
+    await updateDoc(doc(db, 'polls', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminCreateCalendarNote(
+  note: Omit<CalendarNote, 'id' | 'createdAt' | 'updatedAt'>,
+) {
+  const id = `calnote-${Date.now()}`;
+  const path = `calendarNotes/${id}`;
+  const cleanDate = note.eventDate.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Invalid calendar date (YYYY-MM-DD required)');
+  }
+  try {
+    await setDoc(doc(db, 'calendarNotes', id), {
+      titleKa: note.titleKa.trim().slice(0, 160),
+      titleEs: (note.titleEs || '').trim().slice(0, 160),
+      titleEu: (note.titleEu || '').trim().slice(0, 160),
+      noteKa: (note.noteKa || '').trim().slice(0, 1500),
+      noteEs: (note.noteEs || '').trim().slice(0, 1500),
+      noteEu: (note.noteEu || '').trim().slice(0, 1500),
+      eventDate: cleanDate,
+      timeLabel: (note.timeLabel || '').trim().slice(0, 40),
+      noteType: note.noteType,
+      category: (note.category || '').trim().slice(0, 80),
+      isPublished: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminUpdateCalendarNote(
+  id: string,
+  note: Partial<Omit<CalendarNote, 'id' | 'createdAt' | 'updatedAt'>>,
+) {
+  const path = `calendarNotes/${id}`;
+  try {
+    const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (note.titleKa !== undefined) payload.titleKa = note.titleKa.trim().slice(0, 160);
+    if (note.titleEs !== undefined) payload.titleEs = note.titleEs.trim().slice(0, 160);
+    if (note.titleEu !== undefined) payload.titleEu = note.titleEu.trim().slice(0, 160);
+    if (note.noteKa !== undefined) payload.noteKa = note.noteKa.trim().slice(0, 1500);
+    if (note.noteEs !== undefined) payload.noteEs = note.noteEs.trim().slice(0, 1500);
+    if (note.noteEu !== undefined) payload.noteEu = note.noteEu.trim().slice(0, 1500);
+    if (note.eventDate !== undefined) {
+      const cleanDate = note.eventDate.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+        throw new Error('Invalid calendar date (YYYY-MM-DD required)');
+      }
+      payload.eventDate = cleanDate;
+    }
+    if (note.timeLabel !== undefined) payload.timeLabel = note.timeLabel.trim().slice(0, 40);
+    if (note.noteType !== undefined) payload.noteType = note.noteType;
+    if (note.category !== undefined) payload.category = note.category.trim().slice(0, 80);
+    if (note.isPublished !== undefined) payload.isPublished = Boolean(note.isPublished);
+    await updateDoc(doc(db, 'calendarNotes', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BlogReaderModal } from './components/BlogReaderModal';
 import { BookReaderModal } from './components/BookReaderModal';
 import { BookReservationModal } from './components/BookReservationModal';
@@ -21,6 +22,7 @@ import { LibraryAndMaterialsSection } from './components/LibraryAndMaterialsSect
 import { MaterialReaderModal } from './components/MaterialReaderModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PartnersAndFormsSection } from './components/PartnersAndFormsSection';
+import { PollsSection } from './components/PollsSection';
 import { ProgramSection } from './components/ProgramSection';
 import { ProjectReaderModal } from './components/ProjectReaderModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
@@ -31,6 +33,7 @@ import {
   INITIAL_EVENTS,
   INITIAL_GALLERY,
   INITIAL_PARTNERS,
+  INITIAL_POLLS,
   INITIAL_PUBLIC_DOCUMENTS,
 } from './data/initialContent';
 import { auth } from './firebase';
@@ -38,16 +41,21 @@ import { pickLocalized, TRANSLATIONS } from './locales';
 import {
   checkIsAdminUser,
   DEFAULT_SCHOOL_SETTINGS,
+  fetchDeviceVotesForPolls,
   subscribePublicCollection,
   subscribeSchoolSettings,
+  voteInPoll,
 } from './services/firestoreService';
 import {
   BlogPost,
   Book,
+  CalendarNote,
   ElectronicMaterial,
   GalleryItem,
   Language,
   Partner,
+  Poll,
+  PollCounts,
   PublicDocument,
   SchoolEvent,
   SchoolSettings,
@@ -59,6 +67,7 @@ import {
   trackPageView,
   trackSiteEvent,
 } from './utils/analytics';
+import { getCachedDeviceVoterId, getDeviceVoterId } from './utils/deviceId';
 import {
   getPageViewPath,
   isMmartveliRoute,
@@ -72,6 +81,7 @@ function SchoolPlatform() {
   const initialRoute = parseCurrentRoute();
   const [lang, setLang] = useState<Language>('ka');
   const [pageView, setPageView] = useState<PageView>(initialRoute.pageView);
+  const [projectsView, setProjectsView] = useState<'list' | 'calendar'>(initialRoute.projectsView);
   const [searchQuery, setSearchQuery] = useState('');
   const [libraryTab, setLibraryTab] = useState<'books' | 'materials'>(() =>
     initialRoute.pageView === 'materials' ? 'materials' : 'books',
@@ -87,11 +97,22 @@ function SchoolPlatform() {
   // Firestore Live Collections (with starter fallback when DB is not yet seeded)
   const [dbBooks, setDbBooks] = useState<Book[]>([]);
   const [dbEvents, setDbEvents] = useState<SchoolEvent[]>([]);
+  const [dbCalendarNotes, setDbCalendarNotes] = useState<CalendarNote[]>([]);
   const [dbBlogPosts, setDbBlogPosts] = useState<BlogPost[]>([]);
   const [dbMaterials, setDbMaterials] = useState<ElectronicMaterial[]>([]);
   const [dbGallery, setDbGallery] = useState<GalleryItem[]>([]);
   const [dbPublicDocuments, setDbPublicDocuments] = useState<PublicDocument[]>([]);
   const [dbPartners, setDbPartners] = useState<Partner[]>([]);
+  const [dbPolls, setDbPolls] = useState<Poll[]>([]);
+  const [deviceVoterId, setDeviceVoterId] = useState<string>(() => getCachedDeviceVoterId() || '');
+  const [votedChoices, setVotedChoices] = useState<Record<string, number>>(() => {
+    try {
+      const raw = window.localStorage.getItem('school_voted_polls');
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Active Modals / Detail Views
   const [bookToReserve, setBookToReserve] = useState<Book | null>(null);
@@ -137,6 +158,10 @@ function SchoolPlatform() {
     const unsubSettings = subscribeSchoolSettings(setSettings);
     const unsubBooks = subscribePublicCollection<Book>('books', setDbBooks);
     const unsubEvents = subscribePublicCollection<SchoolEvent>('events', setDbEvents);
+    const unsubCalendarNotes = subscribePublicCollection<CalendarNote>(
+      'calendarNotes',
+      setDbCalendarNotes,
+    );
     const unsubBlog = subscribePublicCollection<BlogPost>('blogPosts', setDbBlogPosts);
     const unsubMaterials = subscribePublicCollection<ElectronicMaterial>('eMaterials', setDbMaterials);
     const unsubGallery = subscribePublicCollection<GalleryItem>('galleryItems', setDbGallery);
@@ -145,19 +170,56 @@ function SchoolPlatform() {
       setDbPublicDocuments,
     );
     const unsubPartners = subscribePublicCollection<Partner>('partners', setDbPartners);
+    const unsubPolls = subscribePublicCollection<Poll>('polls', setDbPolls);
 
     return () => {
       unsubAuth();
       unsubSettings();
       unsubBooks();
       unsubEvents();
+      unsubCalendarNotes();
       unsubBlog();
       unsubMaterials();
       unsubGallery();
       unsubPublicDocs();
       unsubPartners();
+      unsubPolls();
     };
   }, []);
+
+  // Resolve persistent non-PII device voter ID & sync existing server vote ledger records
+  useEffect(() => {
+    let active = true;
+    void getDeviceVoterId().then((id) => {
+      if (active) setDeviceVoterId(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!deviceVoterId || dbPolls.length === 0) return;
+    let active = true;
+    void fetchDeviceVotesForPolls(
+      dbPolls.map((p) => p.id),
+      deviceVoterId,
+    ).then((serverVotes) => {
+      if (!active || Object.keys(serverVotes).length === 0) return;
+      setVotedChoices((prev) => {
+        const merged = { ...prev, ...serverVotes };
+        try {
+          window.localStorage.setItem('school_voted_polls', JSON.stringify(merged));
+        } catch {
+          // Ignore storage quota issues
+        }
+        return merged;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [deviceVoterId, dbPolls]);
 
   const books =
     dbBooks.length > 0 ? dbBooks : INITIAL_BOOKS.map((b) => ({ ...b, isSeedOnly: true }));
@@ -168,6 +230,21 @@ function SchoolPlatform() {
   const publicDocuments =
     dbPublicDocuments.length > 0 ? dbPublicDocuments : INITIAL_PUBLIC_DOCUMENTS;
   const partners = dbPartners.length > 0 ? dbPartners : INITIAL_PARTNERS;
+  const polls: Poll[] =
+    dbPolls.length > 0
+      ? dbPolls
+      : INITIAL_POLLS.map((p) => {
+          const votedIdx = votedChoices[p.id];
+          if (typeof votedIdx !== 'number') return p;
+          const countKeys: Array<keyof PollCounts> = ['o0', 'o1', 'o2', 'o3', 'o4', 'o5'];
+          const k = countKeys[votedIdx];
+          if (!k) return p;
+          return {
+            ...p,
+            counts: { ...p.counts, [k]: Number(p.counts[k] || 0) + 1 },
+            totalVotes: p.totalVotes + 1,
+          };
+        });
 
   // Sync route state cleanly whenever location changes (Back/Forward) or collections load
   const syncStateFromLocation = useCallback(
@@ -180,6 +257,7 @@ function SchoolPlatform() {
       if (isPopNavigation) {
         setAdminOpen(false);
         setPageView(route.pageView);
+        setProjectsView(route.projectsView);
         if (route.pageView === 'materials') {
           setLibraryTab('materials');
         } else if (route.pageView === 'library') {
@@ -362,6 +440,18 @@ function SchoolPlatform() {
 
     setPageView(nextView);
     pushPathIfChanged(getPageViewPath(nextView));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openProjectsView = (view: 'list' | 'calendar' = 'list') => {
+    setSelectedPost(null);
+    setSelectedProject(null);
+    setSelectedGallery(null);
+    setSelectedMaterial(null);
+    setSelectedBook(null);
+    setProjectsView(view);
+    setPageView('projects');
+    pushPathIfChanged(routePaths.projects(view));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -566,10 +656,98 @@ function SchoolPlatform() {
     }
   };
 
+  const handleVoteInPoll = async (poll: Poll, optionIndex: number) => {
+    if (!poll.allowVoting || settings.pollsEnabled === false) return;
+    if (typeof votedChoices[poll.id] === 'number') {
+      pushToast('info', t.pollAlreadyVotedDeviceError);
+      return;
+    }
+
+    try {
+      const voterId = deviceVoterId || (await getDeviceVoterId());
+      if (!deviceVoterId) setDeviceVoterId(voterId);
+
+      let recordedIdx = optionIndex;
+      let wasAlreadyVoted = false;
+
+      if (!poll.isSeedOnly && dbPolls.length > 0) {
+        const res = await voteInPoll(poll.id, optionIndex, voterId);
+        if (res?.alreadyVoted) {
+          wasAlreadyVoted = true;
+          recordedIdx = res.optionIndex;
+        }
+      }
+
+      const nextVotes = { ...votedChoices, [poll.id]: recordedIdx };
+      setVotedChoices(nextVotes);
+      try {
+        window.localStorage.setItem('school_voted_polls', JSON.stringify(nextVotes));
+      } catch {
+        // Ignore storage errors
+      }
+
+      if (wasAlreadyVoted) {
+        pushToast('info', t.pollAlreadyVotedDeviceError);
+        return;
+      }
+
+      trackSiteEvent('vote_poll', { poll_id: poll.id, option_index: recordedIdx });
+      pushToast('success', t.pollVoteThanks);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Voting failed');
+    }
+  };
+
+  const handleAnnouncementInternalNav = (href: string): boolean => {
+    const clean = href.trim();
+    if (clean === '/' || clean === '/#') {
+      openPageView('home');
+      return true;
+    }
+    if (clean.startsWith('#') || clean.startsWith('/#')) {
+      const sectionId = clean.replace(/^\/?#/, '');
+      if (sectionId) {
+        scrollToSection(sectionId);
+        return true;
+      }
+    }
+    if (clean === '/about') {
+      openPageView('about');
+      return true;
+    }
+    if (clean === '/projects') {
+      openPageView('projects');
+      return true;
+    }
+    if (clean === '/library') {
+      openPageView('library');
+      return true;
+    }
+    if (clean === '/materials') {
+      openPageView('materials');
+      return true;
+    }
+    if (clean === '/blog') {
+      openPageView('blog');
+      return true;
+    }
+    if (clean === '/gallery') {
+      openPageView('gallery');
+      return true;
+    }
+    return false;
+  };
+
   const isLibraryOrMaterialsView = pageView === 'library' || pageView === 'materials';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-x-hidden">
+      <AnnouncementBanner
+        lang={lang}
+        settings={settings}
+        onNavigateInternal={handleAnnouncementInternalNav}
+      />
+
       <Header
         lang={lang}
         registrationOpen={settings.registrationOpen}
@@ -608,6 +786,12 @@ function SchoolPlatform() {
           <FullProjectsPage
             lang={lang}
             events={events}
+            calendarNotes={dbCalendarNotes}
+            initialViewMode={projectsView}
+            onViewModeChange={(mode) => {
+              setProjectsView(mode);
+              pushPathIfChanged(routePaths.projects(mode));
+            }}
             onSelectEvent={handleSelectProject}
             onShareEvent={handleShareEvent}
             onBackHome={() => openPageView('home')}
@@ -663,7 +847,7 @@ function SchoolPlatform() {
             events={events}
             searchQuery={searchQuery}
             onSelectEvent={handleSelectProject}
-            onOpenFullProjects={() => openPageView('projects')}
+            onOpenFullProjects={(view) => openProjectsView(view || 'list')}
           />
 
           <LibraryAndMaterialsSection
@@ -692,6 +876,15 @@ function SchoolPlatform() {
             onSelectGallery={handleSelectGallery}
             onOpenFullGallery={() => openPageView('gallery')}
           />
+
+          {settings.pollsEnabled !== false && (
+            <PollsSection
+              lang={lang}
+              polls={polls}
+              votedChoices={votedChoices}
+              onVote={handleVoteInPoll}
+            />
+          )}
 
           <PartnersAndFormsSection
             lang={lang}
@@ -766,11 +959,13 @@ function SchoolPlatform() {
         settings={settings}
         booksInDb={dbBooks}
         eventsInDb={dbEvents}
+        calendarNotesInDb={dbCalendarNotes}
         blogPostsInDb={dbBlogPosts}
         materialsInDb={dbMaterials}
         galleryInDb={dbGallery}
         publicDocumentsInDb={dbPublicDocuments}
         partnersInDb={dbPartners}
+        pollsInDb={dbPolls}
         onSuccess={(msg) => pushToast('success', msg)}
         onError={(msg) => pushToast('error', msg)}
       />

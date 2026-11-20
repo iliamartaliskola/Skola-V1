@@ -3,6 +3,7 @@ export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'pr
 export interface ParsedRoute {
   isAdmin: boolean;
   pageView: PageView;
+  projectsView: 'list' | 'calendar';
   postId: string | null;
   projectId: string | null;
   galleryId: string | null;
@@ -19,7 +20,8 @@ export function isMmartveliRoute(): boolean {
 export const routePaths = {
   home: (sectionId?: string) => (sectionId ? `/#${sectionId}` : '/'),
   about: () => '/about',
-  projects: () => '/projects',
+  projects: (view?: 'list' | 'calendar') =>
+    view === 'calendar' ? '/projects?view=calendar' : '/projects',
   project: (id: string) => `/projects/${encodeURIComponent(id)}`,
   library: () => '/library',
   book: (id: string) => `/library/book/${encodeURIComponent(id)}`,
@@ -63,6 +65,7 @@ export function parseCurrentRoute(): ParsedRoute {
     return {
       isAdmin: false,
       pageView: 'home',
+      projectsView: 'list',
       postId: null,
       projectId: null,
       galleryId: null,
@@ -84,6 +87,8 @@ export function parseCurrentRoute(): ParsedRoute {
   const queryGallery = params.get('gallery');
   const queryMaterial = params.get('material');
   const queryBook = params.get('book');
+  const projectsView: 'list' | 'calendar' =
+    params.get('view') === 'calendar' ? 'calendar' : 'list';
 
   const hash = window.location.hash.toLowerCase();
 
@@ -137,6 +142,7 @@ export function parseCurrentRoute(): ParsedRoute {
   return {
     isAdmin: admin,
     pageView,
+    projectsView,
     postId,
     projectId,
     galleryId,

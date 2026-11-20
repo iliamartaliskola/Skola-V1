@@ -36,6 +36,11 @@ export const MAX_LENGTHS = {
   aboutRichText: 15000,
   docTitle: 160,
   docDesc: 1500,
+  pollQuestion: 240,
+  pollDesc: 600,
+  pollOption: 140,
+  announcementText: 240,
+  announcementLinkLabel: 80,
 } as const;
 
 export interface Book {
@@ -99,8 +104,26 @@ export interface SchoolEvent {
   descriptionEu?: string;
   eventType: 'upcoming' | 'completed';
   dateLabel: string;
+  eventDate?: string;
   location: string;
   imageUrl?: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CalendarNote {
+  id: string;
+  titleKa: string;
+  titleEs?: string;
+  titleEu?: string;
+  noteKa?: string;
+  noteEs?: string;
+  noteEu?: string;
+  eventDate: string; // YYYY-MM-DD
+  timeLabel?: string;
+  noteType: 'meeting' | 'notice' | 'holiday';
+  category?: string;
   isPublished: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -207,8 +230,57 @@ export interface AdminUser {
   createdAt?: unknown;
 }
 
+export interface PollOption {
+  labelKa: string;
+  labelEs?: string;
+  labelEu?: string;
+}
+
+export interface PollCounts {
+  o0: number;
+  o1: number;
+  o2: number;
+  o3: number;
+  o4: number;
+  o5: number;
+}
+
+export interface PollVoteRecord {
+  optionIndex: number;
+  createdAt?: unknown;
+}
+
+export interface Poll {
+  id: string;
+  questionKa: string;
+  questionEs?: string;
+  questionEu?: string;
+  descriptionKa?: string;
+  descriptionEs?: string;
+  descriptionEu?: string;
+  options: PollOption[];
+  counts: PollCounts;
+  totalVotes: number;
+  closesAtLabel?: string;
+  lastVoterId?: string;
+  allowVoting: boolean;
+  isPublished: boolean;
+  isSeedOnly?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface SchoolSettings {
   registrationOpen: boolean;
+  pollsEnabled?: boolean;
+  announcementEnabled?: boolean;
+  announcementTextKa?: string;
+  announcementTextEs?: string;
+  announcementTextEu?: string;
+  announcementLinkLabelKa?: string;
+  announcementLinkLabelEs?: string;
+  announcementLinkLabelEu?: string;
+  announcementUrl?: string;
   registrationNoticeKa?: string;
   registrationNoticeEs?: string;
   registrationNoticeEu?: string;

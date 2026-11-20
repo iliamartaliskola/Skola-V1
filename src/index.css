@@ -180,6 +180,144 @@ body {
   display: block;
 }
 
+/* Editorial School Calendar Theme (react-calendar) */
+.school-calendar.react-calendar {
+  width: 100%;
+  background: #ffffff;
+  border: 0;
+  font-family: 'Noto Sans Georgian', 'Plus Jakarta Sans', system-ui, sans-serif;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.school-calendar .react-calendar__navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  height: 44px;
+}
+
+.school-calendar .react-calendar__navigation button {
+  min-width: 40px;
+  height: 40px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.625rem;
+  color: var(--ink);
+  font-family: 'Noto Serif Georgian', 'Cormorant Garamond', Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.school-calendar .react-calendar__navigation button:enabled:hover,
+.school-calendar .react-calendar__navigation button:enabled:focus-visible {
+  background: #eae1d2;
+  border-color: rgba(139, 30, 36, 0.35);
+  color: var(--primary);
+}
+
+.school-calendar .react-calendar__navigation button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.school-calendar .react-calendar__navigation__label {
+  flex-grow: 1 !important;
+  background: #fbf9f5 !important;
+  font-size: 1rem !important;
+}
+
+.school-calendar .react-calendar__month-view__weekdays {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 0.5rem;
+}
+
+.school-calendar .react-calendar__month-view__weekdays__weekday abbr {
+  text-decoration: none;
+}
+
+.school-calendar .react-calendar__month-view__days {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.school-calendar .react-calendar__tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 56px;
+  padding: 0.45rem 0.25rem 0.35rem;
+  background: #fbf9f5;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+@media (min-width: 640px) {
+  .school-calendar .react-calendar__tile {
+    min-height: 64px;
+    padding-top: 0.55rem;
+  }
+}
+
+.school-calendar .react-calendar__tile:enabled:hover,
+.school-calendar .react-calendar__tile:enabled:focus-visible {
+  background: var(--surface-muted);
+  border-color: var(--border-hairline);
+}
+
+.school-calendar .react-calendar__month-view__days__day--weekend {
+  background: #f8f3eb;
+}
+
+.school-calendar .react-calendar__month-view__days__day--neighboringMonth {
+  color: #a8a29e;
+  background: transparent;
+}
+
+.school-calendar .react-calendar__tile--now {
+  background: var(--accent-gold-soft);
+  border-color: rgba(197, 139, 23, 0.45);
+  font-weight: 700;
+}
+
+.school-calendar .react-calendar__tile--now:enabled:hover {
+  background: #f5e6c4;
+}
+
+.school-calendar .react-calendar__tile--active,
+.school-calendar .react-calendar__tile--active:enabled:hover,
+.school-calendar .react-calendar__tile--active:enabled:focus-visible {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.school-calendar .react-calendar__year-view__months,
+.school-calendar .react-calendar__decade-view__years,
+.school-calendar .react-calendar__century-view__decades {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

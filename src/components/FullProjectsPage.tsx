@@ -1,22 +1,28 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  LayoutGrid,
   MapPin,
   Search,
   Share2,
   X,
 } from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
-import { Language, SchoolEvent } from '../types';
+import { CalendarNote, Language, SchoolEvent } from '../types';
 import { stripHtml } from '../utils/richText';
 import { routePaths } from '../utils/routing';
+import { EventsCalendarView } from './EventsCalendarView';
 
 interface FullProjectsPageProps {
   lang: Language;
   events: SchoolEvent[];
+  calendarNotes?: CalendarNote[];
+  initialViewMode?: 'list' | 'calendar';
+  onViewModeChange?: (mode: 'list' | 'calendar') => void;
   onSelectEvent: (event: SchoolEvent) => void;
   onShareEvent: (event: SchoolEvent) => void;
   onBackHome: () => void;
@@ -25,14 +31,27 @@ interface FullProjectsPageProps {
 export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
   lang,
   events,
+  calendarNotes = [],
+  initialViewMode = 'list',
+  onViewModeChange,
   onSelectEvent,
   onShareEvent,
   onBackHome,
 }) => {
   const t = TRANSLATIONS[lang];
+  const [viewMode, setViewMode] = useState<'list' | 'calendar'>(initialViewMode);
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'completed'>('all');
   const [localQuery, setLocalQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
+
+  const handleSetViewMode = (mode: 'list' | 'calendar') => {
+    setViewMode(mode);
+    onViewModeChange?.(mode);
+  };
 
   const filteredEvents = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
@@ -86,33 +105,69 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
               </p>
             </div>
 
-            <div
-              role="tablist"
-              aria-label={t.fullProjectsTitle}
-              className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg self-start"
-            >
-              {(
-                [
-                  { key: 'all', label: t.filterAll },
-                  { key: 'upcoming', label: t.filterUpcoming },
-                  { key: 'completed', label: t.filterCompleted },
-                ] as const
-              ).map((tab) => (
+            <div className="flex flex-col sm:flex-row md:flex-col items-start md:items-end gap-2 self-start md:self-auto md:ml-auto shrink-0">
+              {/* List / Calendar Toggle */}
+              <div
+                role="group"
+                aria-label={t.eventsViewCalendarLabel}
+                className="inline-flex items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg"
+              >
                 <button
-                  key={tab.key}
                   type="button"
-                  role="tab"
-                  aria-selected={filter === tab.key}
-                  onClick={() => setFilter(tab.key)}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    filter === tab.key
+                  onClick={() => handleSetViewMode('list')}
+                  aria-pressed={viewMode === 'list'}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    viewMode === 'list'
                       ? 'bg-white text-[#8B1E24] shadow-sm'
                       : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
-                  {tab.label}
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>{t.eventsViewListLabel}</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => handleSetViewMode('calendar')}
+                  aria-pressed={viewMode === 'calendar'}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    viewMode === 'calendar'
+                      ? 'bg-white text-[#8B1E24] shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5" />
+                  <span>{t.eventsViewCalendarLabel}</span>
+                </button>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label={t.fullProjectsTitle}
+                className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg"
+              >
+                {(
+                  [
+                    { key: 'all', label: t.filterAll },
+                    { key: 'upcoming', label: t.filterUpcoming },
+                    { key: 'completed', label: t.filterCompleted },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === tab.key}
+                    onClick={() => setFilter(tab.key)}
+                    className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      filter === tab.key
+                        ? 'bg-white text-[#8B1E24] shadow-sm'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -146,7 +201,14 @@ export const FullProjectsPage: React.FC<FullProjectsPageProps> = ({
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        {filteredEvents.length === 0 ? (
+        {viewMode === 'calendar' ? (
+          <EventsCalendarView
+            lang={lang}
+            events={filteredEvents}
+            calendarNotes={calendarNotes}
+            onSelectEvent={onSelectEvent}
+          />
+        ) : filteredEvents.length === 0 ? (
           <div className="bg-white border border-[#E5DDD0] rounded-xl p-10 text-center text-sm text-[#57534E]">
             {t.noEventsFound}
           </div>

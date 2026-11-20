@@ -15,8 +15,10 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Lock,
   LogOut,
   Mail,
+  Megaphone,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -26,8 +28,10 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
+  Unlock,
   Upload,
   Users,
+  Vote,
   X,
 } from 'lucide-react';
 import { IMAGES, INITIAL_ABOUT_FALLBACK } from '../data/initialContent';
@@ -36,22 +40,27 @@ import { TRANSLATIONS } from '../locales';
 import {
   adminCreateBlogPost,
   adminCreateBook,
+  adminCreateCalendarNote,
   adminCreateEvent,
   adminCreateGalleryItem,
   adminCreateMaterial,
   adminCreatePartner,
+  adminCreatePoll,
   adminCreatePublicDocument,
   adminDeleteDoc,
   adminSaveSchoolSettings,
   adminUpdateBlogPost,
   adminUpdateBook,
+  adminUpdateCalendarNote,
   adminUpdateEvent,
   adminUpdateGalleryItem,
   adminUpdateMaterial,
   adminUpdatePartner,
+  adminUpdatePoll,
   adminUpdatePublicDocument,
   seedInitialContentToFirestore,
   seedInitialPartnersToFirestore,
+  seedInitialPollsToFirestore,
   seedInitialPublicDocumentsToFirestore,
   subscribeAdminCollection,
   updateContactMessageStatus,
@@ -62,12 +71,16 @@ import {
   BlogPost,
   Book,
   BookReservation,
+  CalendarNote,
   ContactMessage,
   ElectronicMaterial,
   GalleryItem,
   Language,
   MAX_LENGTHS,
   Partner,
+  Poll,
+  PollCounts,
+  PollOption,
   PublicDocument,
   SchoolEvent,
   SchoolSettings,
@@ -88,11 +101,13 @@ interface AdminDashboardModalProps {
   settings: SchoolSettings;
   booksInDb: Book[];
   eventsInDb: SchoolEvent[];
+  calendarNotesInDb: CalendarNote[];
   blogPostsInDb: BlogPost[];
   materialsInDb: ElectronicMaterial[];
   galleryInDb: GalleryItem[];
   publicDocumentsInDb: PublicDocument[];
   partnersInDb: Partner[];
+  pollsInDb: Poll[];
   onSuccess: (msg: string) => void;
   onError: (msg: string) => void;
 }
@@ -101,9 +116,10 @@ type AdminTab =
   | 'library'
   | 'events'
   | 'blog'
+  | 'community'
+  | 'polls'
   | 'registrations'
   | 'messages'
-  | 'community'
   | 'about'
   | 'partners'
   | 'settings';
@@ -192,11 +208,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   settings,
   booksInDb,
   eventsInDb,
+  calendarNotesInDb,
   blogPostsInDb,
   materialsInDb,
   galleryInDb,
   publicDocumentsInDb,
   partnersInDb,
+  pollsInDb,
   onSuccess,
   onError,
 }) => {
@@ -270,13 +288,24 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [bookImageUrl, setBookImageUrl] = useState<string>(IMAGES.libraryShowcase);
 
   // Add/Edit Project (Event) Form
+  const [eventsSubTab, setEventsSubTab] = useState<'projects' | 'calendarNotes'>('projects');
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [evTitle, setEvTitle] = useState<LocalizedField>(EMPTY_LOC);
   const [evDesc, setEvDesc] = useState<LocalizedField>(EMPTY_LOC);
   const [evType, setEvType] = useState<'upcoming' | 'completed'>('upcoming');
   const [evDate, setEvDate] = useState('');
+  const [evDateIso, setEvDateIso] = useState('');
   const [evLocation, setEvLocation] = useState('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
   const [evImageUrl, setEvImageUrl] = useState<string>(IMAGES.culturalWorkshop);
+
+  // Add/Edit Calendar Note (Open Category + Optional Rest/Holiday Toggle)
+  const [editingCalNoteId, setEditingCalNoteId] = useState<string | null>(null);
+  const [calNoteTitle, setCalNoteTitle] = useState<LocalizedField>(EMPTY_LOC);
+  const [calNoteBody, setCalNoteBody] = useState<LocalizedField>(EMPTY_LOC);
+  const [calNoteDate, setCalNoteDate] = useState('');
+  const [calNoteTime, setCalNoteTime] = useState('');
+  const [calNoteCategory, setCalNoteCategory] = useState('შეხვედრა / კრება');
+  const [calNoteIsHoliday, setCalNoteIsHoliday] = useState(false);
 
   // Add/Edit Blog Form
   const [editingBlogId, setEditingBlogId] = useState<string | null>(null);
@@ -330,6 +359,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [preserveStarterPartners, setPreserveStarterPartners] = useState(true);
   const [imgbbReady, setImgbbReady] = useState<boolean | null>(null);
 
+  // Add/Edit Poll Form
+  const [editingPollId, setEditingPollId] = useState<string | null>(null);
+  const [pollQuestion, setPollQuestion] = useState<LocalizedField>(EMPTY_LOC);
+  const [pollDesc, setPollDesc] = useState<LocalizedField>(EMPTY_LOC);
+  const [pollOptions, setPollOptions] = useState<LocalizedField[]>([
+    { ...EMPTY_LOC },
+    { ...EMPTY_LOC },
+  ]);
+  const [pollClosesAt, setPollClosesAt] = useState('მიმდინარე გამოკითხვა');
+  const [pollAllowVoting, setPollAllowVoting] = useState(true);
+  const [savingPoll, setSavingPoll] = useState(false);
+  const [seedingPolls, setSeedingPolls] = useState(false);
+  const [preserveStarterPolls, setPreserveStarterPolls] = useState(true);
+  const [togglingPollsSection, setTogglingPollsSection] = useState(false);
+
   useEffect(() => {
     if (!isOpen || !isAuthorizedAdmin) return;
 
@@ -382,8 +426,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setEvDesc(EMPTY_LOC);
     setEvType('upcoming');
     setEvDate('');
+    setEvDateIso('');
     setEvLocation('Cl. Reyes Católicos, 20, Vitoria-Gasteiz');
     setEvImageUrl(IMAGES.culturalWorkshop);
+  };
+
+  const resetCalNoteForm = () => {
+    setEditingCalNoteId(null);
+    setCalNoteTitle(EMPTY_LOC);
+    setCalNoteBody(EMPTY_LOC);
+    setCalNoteDate('');
+    setCalNoteTime('');
+    setCalNoteCategory('შეხვედრა / კრება');
+    setCalNoteIsHoliday(false);
   };
 
   const resetBlogForm = () => {
@@ -433,6 +488,15 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setPartnerUrl('');
   };
 
+  const resetPollForm = () => {
+    setEditingPollId(null);
+    setPollQuestion(EMPTY_LOC);
+    setPollDesc(EMPTY_LOC);
+    setPollOptions([{ ...EMPTY_LOC }, { ...EMPTY_LOC }]);
+    setPollClosesAt('მიმდინარე გამოკითხვა');
+    setPollAllowVoting(true);
+  };
+
   const handleGoogleLogin = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
@@ -474,6 +538,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   };
 
   type SettingLocKey =
+    | 'announcementText'
+    | 'announcementLinkLabel'
     | 'registrationNotice'
     | 'heroTitle'
     | 'heroSubtitle'
@@ -682,7 +748,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   key: 'events',
                   label: t.adminTabEvents,
                   icon: Calendar,
-                  count: eventsInDb.length,
+                  count: eventsInDb.length + calendarNotesInDb.length,
                 },
                 {
                   key: 'blog',
@@ -695,6 +761,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   label: t.adminTabCommunity,
                   icon: ImageIcon,
                   count: galleryInDb.length,
+                },
+                {
+                  key: 'polls',
+                  label: t.adminTabPolls,
+                  icon: Vote,
+                  count: pollsInDb.length,
                 },
               ],
             },
@@ -1281,9 +1353,320 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 2: Projects (Events & Projects) */}
+              {/* TAB 2: Projects & Calendar Notes */}
               {activeTab === 'events' && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="space-y-6">
+                  <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => setEventsSubTab('projects')}
+                      className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        eventsSubTab === 'projects'
+                          ? 'bg-white text-[#8B1E24] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      პროექტები და დიდი ღონისძიებები ({eventsInDb.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEventsSubTab('calendarNotes')}
+                      className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        eventsSubTab === 'calendarNotes'
+                          ? 'bg-white text-[#8B1E24] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      ჩანაწერის დამატება კალენდარში ({calendarNotesInDb.length})
+                    </button>
+                  </div>
+
+                  {eventsSubTab === 'calendarNotes' ? (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const resolvedTitleKa =
+                            calNoteTitle.ka.trim() ||
+                            calNoteTitle.es.trim() ||
+                            calNoteTitle.eu.trim();
+                          if (!resolvedTitleKa || !calNoteDate) {
+                            onError(t.validationRequired);
+                            return;
+                          }
+                          const cleanCat = calNoteCategory.trim();
+                          const inferredNoteType: CalendarNote['noteType'] = calNoteIsHoliday
+                            ? 'holiday'
+                            : /შეხვედრ|კრებ|reuni|bilera|meeting/i.test(cleanCat)
+                              ? 'meeting'
+                              : 'notice';
+                          try {
+                            if (editingCalNoteId) {
+                              await adminUpdateCalendarNote(editingCalNoteId, {
+                                titleKa: resolvedTitleKa,
+                                titleEs: calNoteTitle.es,
+                                titleEu: calNoteTitle.eu,
+                                noteKa: calNoteBody.ka,
+                                noteEs: calNoteBody.es,
+                                noteEu: calNoteBody.eu,
+                                eventDate: calNoteDate,
+                                timeLabel: calNoteTime,
+                                noteType: inferredNoteType,
+                                category: cleanCat,
+                              });
+                              onSuccess('კალენდრის ჩანაწერი განახლდა');
+                            } else {
+                              await adminCreateCalendarNote({
+                                titleKa: resolvedTitleKa,
+                                titleEs: calNoteTitle.es,
+                                titleEu: calNoteTitle.eu,
+                                noteKa: calNoteBody.ka,
+                                noteEs: calNoteBody.es,
+                                noteEu: calNoteBody.eu,
+                                eventDate: calNoteDate,
+                                timeLabel: calNoteTime,
+                                noteType: inferredNoteType,
+                                category: cleanCat,
+                                isPublished: true,
+                              });
+                              onSuccess('ჩანაწერი დაემატა კალენდარში');
+                            }
+                            resetCalNoteForm();
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Error');
+                          }
+                        }}
+                        className="lg:col-span-6 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                            {editingCalNoteId
+                              ? 'კალენდრის ჩანაწერის რედაქტირება'
+                              : 'ჩანაწერის დამატება კალენდარში'}
+                          </h4>
+                          {editingCalNoteId && (
+                            <button
+                              type="button"
+                              onClick={resetCalNoteForm}
+                              className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                            >
+                              {t.cancelBtn}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium text-[#57534E]">
+                              სათაური ({LANG_LABEL[editLang]}) *
+                            </label>
+                            <LangDots values={calNoteTitle} activeLang={editLang} />
+                          </div>
+                          <input
+                            type="text"
+                            required={!hasAnyValue(calNoteTitle)}
+                            maxLength={MAX_LENGTHS.title}
+                            placeholder="მაგ: მშობელთა კრება / შეხვედრა საორგანიზაციო საკითხებზე"
+                            value={calNoteTitle[editLang]}
+                            onChange={(e) =>
+                              setCalNoteTitle((prev) => ({ ...prev, [editLang]: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="block text-xs font-medium text-[#57534E]">
+                            კატეგორია (ღია ველი — აირჩიეთ ან ჩაწერეთ სასურველი)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            placeholder="მაგ: შეხვედრა, მშობელთა კრება, ექსკურსია, დასვენების დღე..."
+                            value={calNoteCategory}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCalNoteCategory(val);
+                              if (/დასვენებ|არდადეგ|დღესასწ|festiv|vacacion|oporr/i.test(val)) {
+                                setCalNoteIsHoliday(true);
+                              }
+                            }}
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: 'შეხვედრა / კრება', holiday: false },
+                              { label: 'მოკლე შეტყობინება', holiday: false },
+                              { label: 'დასვენების დღე', holiday: true },
+                              { label: 'ექსკურსია / ღონისძიება', holiday: false },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => {
+                                  setCalNoteCategory(preset.label);
+                                  setCalNoteIsHoliday(preset.holiday);
+                                }}
+                                className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                                  calNoteCategory.trim() === preset.label
+                                    ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                                    : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0] hover:bg-[#F3EDE2]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="date"
+                            required
+                            aria-label="თარიღი"
+                            value={calNoteDate}
+                            onChange={(e) => setCalNoteDate(e.target.value)}
+                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+
+                          <input
+                            type="text"
+                            maxLength={40}
+                            placeholder="დრო (მაგ. 12:30, არასავალდებულო)"
+                            value={calNoteTime}
+                            onChange={(e) => setCalNoteTime(e.target.value)}
+                            className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+
+                        <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FBF9F5] border border-[#E5DDD0] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={calNoteIsHoliday}
+                            onChange={(e) => setCalNoteIsHoliday(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 accent-emerald-700 rounded cursor-pointer"
+                          />
+                          <span className="text-xs text-[#1C1917] leading-relaxed">
+                            <span className="font-semibold">დასვენების / არასასწავლო დღე</span> — მონიშვნის შემთხვევაში, კვირა დღესაც რომ დაემთხვეს, კალენდარში აღარ გამოჩნდება როგორც სასწავლო დღე.
+                          </span>
+                        </label>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium text-[#57534E]">
+                              მოკლე მესიჯი / დეტალები ({LANG_LABEL[editLang]})
+                            </label>
+                            <LangDots values={calNoteBody} activeLang={editLang} />
+                          </div>
+                          <textarea
+                            rows={4}
+                            maxLength={1500}
+                            placeholder="მაგ: მშობლებთან ერთად განვიხილავთ საგაზაფხულო ღონისძიების დეტალებს..."
+                            value={calNoteBody[editLang]}
+                            onChange={(e) =>
+                              setCalNoteBody((prev) => ({ ...prev, [editLang]: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer"
+                        >
+                          {editingCalNoteId ? t.saveChangesBtn : 'კალენდარში დამატება'}
+                        </button>
+                      </form>
+
+                      <div className="lg:col-span-5 space-y-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                          დამატებული ჩანაწერები ({calendarNotesInDb.length})
+                        </h4>
+                        {calendarNotesInDb.length === 0 ? (
+                          <div className="bg-white border border-[#E5DDD0] rounded-lg p-6 text-xs text-[#57534E] text-center">
+                            კალენდარში ჩანაწერები ჯერ არ არის დამატებული.
+                          </div>
+                        ) : (
+                          calendarNotesInDb.map((note) => (
+                            <div
+                              key={note.id}
+                              className="bg-white border border-[#E5DDD0] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-[#1C1917] truncate">
+                                  {note.titleKa}
+                                </p>
+                                <p className="text-xs text-[#57534E] tabular-nums flex flex-wrap items-center gap-1.5">
+                                  <span>{note.eventDate}</span>
+                                  {note.timeLabel && <span>· {note.timeLabel}</span>}
+                                  <span>
+                                    ·{' '}
+                                    {note.category?.trim()
+                                      ? note.category.trim()
+                                      : note.noteType === 'meeting'
+                                        ? 'შეხვედრა / კრება'
+                                        : note.noteType === 'holiday'
+                                          ? 'დასვენების დღე'
+                                          : 'შეტყობინება'}
+                                  </span>
+                                  {note.noteType === 'holiday' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                                      არასასწავლო
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={t.editBtn}
+                                  onClick={() => {
+                                    setEditingCalNoteId(note.id);
+                                    setCalNoteTitle({
+                                      ka: note.titleKa || '',
+                                      es: note.titleEs || '',
+                                      eu: note.titleEu || '',
+                                    });
+                                    setCalNoteBody({
+                                      ka: note.noteKa || '',
+                                      es: note.noteEs || '',
+                                      eu: note.noteEu || '',
+                                    });
+                                    setCalNoteDate(note.eventDate);
+                                    setCalNoteTime(note.timeLabel || '');
+                                    setCalNoteCategory(
+                                      note.category?.trim() ||
+                                        (note.noteType === 'holiday'
+                                          ? 'დასვენების დღე'
+                                          : note.noteType === 'meeting'
+                                            ? 'შეხვედრა / კრება'
+                                            : 'მოკლე შეტყობინება'),
+                                    );
+                                    setCalNoteIsHoliday(note.noteType === 'holiday');
+                                  }}
+                                  className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    adminDeleteDoc('calendarNotes', note.id)
+                                      .then(() => onSuccess('ჩანაწერი წაიშალა'))
+                                      .catch((e) => onError(String(e)))
+                                  }
+                                  className="w-10 h-10 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -1306,6 +1689,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             descriptionEu: evDesc.eu,
                             eventType: evType,
                             dateLabel: evDate,
+                            eventDate: evDateIso,
                             location: evLocation,
                             imageUrl: evImageUrl.trim() || IMAGES.culturalWorkshop,
                           });
@@ -1320,6 +1704,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             descriptionEu: evDesc.eu,
                             eventType: evType,
                             dateLabel: evDate,
+                            eventDate: evDateIso,
                             location: evLocation,
                             imageUrl: evImageUrl.trim() || IMAGES.culturalWorkshop,
                             isPublished: true,
@@ -1368,7 +1753,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <select
                         value={evType}
                         onChange={(e) => setEvType(e.target.value as 'upcoming' | 'completed')}
@@ -1381,9 +1766,30 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         type="text"
                         required
                         maxLength={MAX_LENGTHS.dateLabel}
-                        placeholder="თარიღი (მაგ. 25 მაისი · 12:00) *"
+                        placeholder="თარიღის ტექსტი (მაგ. 25 მაისი · 12:00) *"
                         value={evDate}
                         onChange={(e) => setEvDate(e.target.value)}
+                        className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                      />
+                      <input
+                        type="date"
+                        aria-label="კალენდრის თარიღი"
+                        title="კალენდრის ზუსტი თარიღი (არასავალდებულო)"
+                        value={evDateIso}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEvDateIso(val);
+                          if (val && !evDate.trim()) {
+                            const [yy, mm, dd] = val.split('-').map(Number);
+                            const kaMonths = [
+                              'იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი',
+                              'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი',
+                            ];
+                            if (yy && mm && dd && kaMonths[mm - 1]) {
+                              setEvDate(`${dd} ${kaMonths[mm - 1]}, ${yy}`);
+                            }
+                          }
+                        }}
                         className="px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                       />
                     </div>
@@ -1469,6 +1875,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               });
                               setEvType(ev.eventType);
                               setEvDate(ev.dateLabel);
+                              setEvDateIso(ev.eventDate || '');
                               setEvLocation(ev.location);
                               setEvImageUrl(ev.imageUrl || IMAGES.culturalWorkshop);
                             }}
@@ -1491,6 +1898,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       </div>
                     ))}
                   </div>
+                  </div>
+                  )}
                 </div>
               )}
 
@@ -3410,6 +3819,468 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 </div>
               )}
 
+              {/* TAB: Polls Management */}
+              {activeTab === 'polls' && (
+                <div className="space-y-6">
+                  {/* Homepage Polls Section Enable/Disable Switch */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h3 className="font-display text-base sm:text-lg font-semibold text-[#1C1917]">
+                        მთავარ გვერდზე გამოკითხვების სექციის ჩართვა / გამორთვა
+                      </h3>
+                      <p className="text-xs text-[#57534E] mt-1">
+                        გამორთვის შემთხვევაში გამოკითხვების სექცია საიტზე იმალება და ხმის მიცემა იბლოკება (დაცულია Firestore წესებითაც).
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
+                      <input
+                        type="checkbox"
+                        disabled={togglingPollsSection}
+                        checked={settingsDraft.pollsEnabled !== false}
+                        onChange={async (e) => {
+                          const nextEnabled = e.target.checked;
+                          const nextSettings: SchoolSettings = {
+                            ...settingsDraft,
+                            pollsEnabled: nextEnabled,
+                          };
+                          setSettingsDraft(nextSettings);
+                          setTogglingPollsSection(true);
+                          try {
+                            await adminSaveSchoolSettings(nextSettings);
+                            onSuccess(
+                              nextEnabled
+                                ? 'გამოკითხვების სექცია ჩაირთო'
+                                : 'გამოკითხვების სექცია გამოირთო',
+                            );
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Error updating setting');
+                          } finally {
+                            setTogglingPollsSection(false);
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#8B1E24]"
+                      />
+                      <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                        {settingsDraft.pollsEnabled !== false
+                          ? 'სექცია ჩართულია'
+                          : 'სექცია გამორთულია'}
+                      </span>
+                    </label>
+                  </div>
+
+                  {pollsInDb.length === 0 && (
+                    <div className="bg-[#FBF3E0] border border-[#C58B17]/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                      <p className="text-xs sm:text-sm text-[#1C1917]">
+                        ბაზაში გამოკითხვები ჯერ არ არის შენახული (საიტზე ნაჩვენებია 2 საწყისი ნიმუში). შეგიძლიათ ატვირთოთ ნიმუშები Firestore-ში რეალური ხმის მიცემისთვის ან შექმნათ ახალი გამოკითხვა ქვემოთ.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={seedingPolls}
+                        onClick={async () => {
+                          setSeedingPolls(true);
+                          try {
+                            const added = await seedInitialPollsToFirestore();
+                            onSuccess(
+                              added > 0
+                                ? `საწყისი გამოკითხვები ჩაიტვირთა (${added})`
+                                : 'გამოკითხვები უკვე შენახულია',
+                            );
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : 'Seed failed');
+                          } finally {
+                            setSeedingPolls(false);
+                          }
+                        }}
+                        className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg cursor-pointer shrink-0"
+                      >
+                        {seedingPolls ? t.loadingText : 'საწყისი გამოკითხვების შენახვა ბაზაში'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const resolvedQuestionKa = (
+                          pollQuestion.ka ||
+                          pollQuestion.es ||
+                          pollQuestion.eu
+                        ).trim();
+                        if (!resolvedQuestionKa) {
+                          onError('გთხოვთ მიუთითოთ გამოკითხვის კითხვა');
+                          return;
+                        }
+                        const normalizedOpts: PollOption[] = pollOptions
+                          .map((loc) => ({
+                            labelKa: (loc.ka || loc.es || loc.eu || '').trim(),
+                            labelEs: (loc.es || '').trim(),
+                            labelEu: (loc.eu || '').trim(),
+                          }))
+                          .filter((o) => o.labelKa.length > 0);
+                        if (normalizedOpts.length < 2) {
+                          onError('გამოკითხვას სჭირდება მინიმუმ 2 სავარაუდო პასუხი');
+                          return;
+                        }
+
+                        setSavingPoll(true);
+                        try {
+                          if (editingPollId) {
+                            await adminUpdatePoll(editingPollId, {
+                              questionKa: resolvedQuestionKa,
+                              questionEs: pollQuestion.es,
+                              questionEu: pollQuestion.eu,
+                              descriptionKa: pollDesc.ka,
+                              descriptionEs: pollDesc.es,
+                              descriptionEu: pollDesc.eu,
+                              options: normalizedOpts,
+                              closesAtLabel: pollClosesAt,
+                              allowVoting: pollAllowVoting,
+                            });
+                            onSuccess('გამოკითხვა განახლდა');
+                          } else {
+                            if (preserveStarterPolls && pollsInDb.length === 0) {
+                              await seedInitialPollsToFirestore();
+                            }
+                            await adminCreatePoll({
+                              questionKa: resolvedQuestionKa,
+                              questionEs: pollQuestion.es,
+                              questionEu: pollQuestion.eu,
+                              descriptionKa: pollDesc.ka,
+                              descriptionEs: pollDesc.es,
+                              descriptionEu: pollDesc.eu,
+                              options: normalizedOpts,
+                              closesAtLabel: pollClosesAt,
+                              allowVoting: pollAllowVoting,
+                              isPublished: true,
+                            });
+                            onSuccess('ახალი გამოკითხვა დაემატა');
+                          }
+                          resetPollForm();
+                        } catch (err) {
+                          onError(err instanceof Error ? err.message : 'Error saving poll');
+                        } finally {
+                          setSavingPoll(false);
+                        }
+                      }}
+                      className="lg:col-span-7 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
+                          <Plus className="w-4 h-4 text-[#8B1E24]" />
+                          <span>
+                            {editingPollId
+                              ? 'გამოკითხვის რედაქტირება'
+                              : `ახალი გამოკითხვის შექმნა (${pollsInDb.length})`}
+                          </span>
+                        </h4>
+                        {editingPollId && (
+                          <button
+                            type="button"
+                            onClick={resetPollForm}
+                            className="text-xs text-[#8B1E24] hover:underline cursor-pointer"
+                          >
+                            {t.cancelBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            კითხვა ({LANG_LABEL[editLang]}) *
+                          </span>
+                          <LangDots values={pollQuestion} activeLang={editLang} />
+                        </div>
+                        <input
+                          type="text"
+                          required={!hasAnyValue(pollQuestion)}
+                          maxLength={MAX_LENGTHS.pollQuestion}
+                          placeholder={`მაგ: რომელი აქტივობა დავამატოთ? (${editLang.toUpperCase()})`}
+                          value={pollQuestion[editLang]}
+                          onChange={(e) =>
+                            setPollQuestion((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            მოკლე განმარტება ({LANG_LABEL[editLang]}) — არასავალდებულო
+                          </span>
+                          <LangDots values={pollDesc} activeLang={editLang} />
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={MAX_LENGTHS.pollDesc}
+                          placeholder={`დამატებითი კონტექსტი მშობლებისთვის (${editLang.toUpperCase()})`}
+                          value={pollDesc[editLang]}
+                          onChange={(e) =>
+                            setPollDesc((prev) => ({ ...prev, [editLang]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-[#1C1917]">
+                            პასუხის ვარიანტები ({pollOptions.length}/6 · {LANG_LABEL[editLang]})
+                          </span>
+                          {pollOptions.length < 6 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPollOptions((prev) => [...prev, { ...EMPTY_LOC }])
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#8B1E24] bg-[#F3EDE2] hover:bg-[#EAE1D2] rounded-md cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>ვარიანტის დამატება</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          {pollOptions.map((opt, idx) => (
+                            <div key={idx} className="flex items-center gap-2">
+                              <span className="w-6 text-xs font-semibold text-[#78716C] tabular-nums text-center shrink-0">
+                                {idx + 1}.
+                              </span>
+                              <div className="flex-1 space-y-1">
+                                <input
+                                  type="text"
+                                  required={idx < 2 && !hasAnyValue(opt)}
+                                  maxLength={MAX_LENGTHS.pollOption}
+                                  placeholder={`ვარიანტი ${idx + 1} (${editLang.toUpperCase()})`}
+                                  value={opt[editLang]}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPollOptions((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, [editLang]: val } : item,
+                                      ),
+                                    );
+                                  }}
+                                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                                />
+                              </div>
+                              <LangDots values={opt} activeLang={editLang} />
+                              {pollOptions.length > 2 && (
+                                <button
+                                  type="button"
+                                  aria-label="Remove option"
+                                  onClick={() =>
+                                    setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div className="space-y-1">
+                          <span className="text-xs font-medium text-[#57534E]">
+                            ვადა / წარწერა (მაგ: მაისი 2026)
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={MAX_LENGTHS.dateLabel}
+                            placeholder="მიმდინარე გამოკითხვა"
+                            value={pollClosesAt}
+                            onChange={(e) => setPollClosesAt(e.target.value)}
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                          />
+                        </div>
+
+                        <label className="flex items-center gap-2.5 text-xs font-medium text-[#1C1917] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-3.5 py-2.5 cursor-pointer self-end min-h-[42px]">
+                          <input
+                            type="checkbox"
+                            checked={pollAllowVoting}
+                            onChange={(e) => setPollAllowVoting(e.target.checked)}
+                            className="w-4 h-4 accent-[#8B1E24]"
+                          />
+                          <span>ხმის მიცემა ღიაა</span>
+                        </label>
+                      </div>
+
+                      {!editingPollId && pollsInDb.length === 0 && (
+                        <label className="flex items-start gap-2.5 text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg p-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={preserveStarterPolls}
+                            onChange={(e) => setPreserveStarterPolls(e.target.checked)}
+                            className="w-4 h-4 mt-0.5 accent-[#8B1E24] shrink-0"
+                          />
+                          <span>
+                            ახალი გამოკითხვის დამატებასთან ერთად ბაზაში შეინახოს არსებული 2 საწყისი გამოკითხვაც.
+                          </span>
+                        </label>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={savingPoll}
+                        className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg cursor-pointer"
+                      >
+                        {savingPoll
+                          ? t.loadingText
+                          : editingPollId
+                            ? t.saveChangesBtn
+                            : 'გამოკითხვის გამოქვეყნება'}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-5 space-y-3">
+                      <h4 className="font-display text-base font-semibold text-[#1C1917]">
+                        აქტიური და დასრულებული გამოკითხვები ({pollsInDb.length})
+                      </h4>
+                      {pollsInDb.length === 0 ? (
+                        <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 text-xs text-[#57534E]">
+                          ბაზაში გამოკითხვები ჯერ არ არის შენახული. გამოიყენეთ მარცხენა ფორმა ან „საწყისი გამოკითხვების შენახვა ბაზაში“.
+                        </div>
+                      ) : (
+                        pollsInDb.map((poll) => {
+                          const countKeys: Array<keyof PollCounts> = [
+                            'o0',
+                            'o1',
+                            'o2',
+                            'o3',
+                            'o4',
+                            'o5',
+                          ];
+                          return (
+                            <div
+                              key={poll.id}
+                              className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                        poll.allowVoting
+                                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                          : 'bg-[#F3EDE2] text-[#57534E]'
+                                      }`}
+                                    >
+                                      {poll.allowVoting ? 'ღიაა' : 'დახურულია'}
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-[#8B1E24] tabular-nums">
+                                      სულ: {poll.totalVotes || 0} ხმა
+                                    </span>
+                                  </div>
+                                  <p className="text-sm font-semibold text-[#1C1917] leading-snug">
+                                    {poll.questionKa}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    title={poll.allowVoting ? 'ხმის მიცემის დახურვა' : 'ხმის მიცემის გახსნა'}
+                                    onClick={() =>
+                                      adminUpdatePoll(poll.id, { allowVoting: !poll.allowVoting })
+                                        .then(() =>
+                                          onSuccess(
+                                            poll.allowVoting
+                                              ? 'გამოკითხვა დაიხურა'
+                                              : 'გამოკითხვა გაიხსნა',
+                                          ),
+                                        )
+                                        .catch((e) => onError(String(e)))
+                                    }
+                                    className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                  >
+                                    {poll.allowVoting ? (
+                                      <Lock className="w-4 h-4" />
+                                    ) : (
+                                      <Unlock className="w-4 h-4" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={t.editBtn}
+                                    onClick={() => {
+                                      setEditingPollId(poll.id);
+                                      setPollQuestion({
+                                        ka: poll.questionKa || '',
+                                        es: poll.questionEs || '',
+                                        eu: poll.questionEu || '',
+                                      });
+                                      setPollDesc({
+                                        ka: poll.descriptionKa || '',
+                                        es: poll.descriptionEs || '',
+                                        eu: poll.descriptionEu || '',
+                                      });
+                                      setPollOptions(
+                                        (poll.options || []).map((o) => ({
+                                          ka: o.labelKa || '',
+                                          es: o.labelEs || '',
+                                          eu: o.labelEu || '',
+                                        })),
+                                      );
+                                      setPollClosesAt(poll.closesAtLabel || '');
+                                      setPollAllowVoting(Boolean(poll.allowVoting));
+                                    }}
+                                    className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Delete poll"
+                                    onClick={() =>
+                                      adminDeleteDoc('polls', poll.id)
+                                        .then(() => {
+                                          if (editingPollId === poll.id) resetPollForm();
+                                          onSuccess('გამოკითხვა წაიშალა');
+                                        })
+                                        .catch((e) => onError(String(e)))
+                                    }
+                                    className="w-9 h-9 flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5 pt-1 border-t border-[#E5DDD0]">
+                                {(poll.options || []).map((opt, idx) => {
+                                  const cnt = Number(poll.counts?.[countKeys[idx]] || 0);
+                                  const pct =
+                                    poll.totalVotes > 0
+                                      ? Math.round((cnt / poll.totalVotes) * 100)
+                                      : 0;
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center justify-between gap-2 text-xs text-[#57534E]"
+                                    >
+                                      <span className="truncate">{opt.labelKa}</span>
+                                      <span className="tabular-nums font-semibold text-[#1C1917] shrink-0">
+                                        {cnt} ({pct}%)
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* TAB 6: School Settings, Annual Registration Toggle & Site Texts */}
               {activeTab === 'settings' && (
                 <form
@@ -3427,8 +4298,148 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   }}
                   className="space-y-6"
                 >
-                  {/* Annual Student Registration Switch */}
+                  {/* Top Announcement Strip Banner */}
                   <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-[#8B1E24]/10 text-[#8B1E24] flex items-center justify-center shrink-0 mt-0.5">
+                          <Megaphone className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                            საიტის თავზე განცხადების ბანერი (ზოლი)
+                          </h3>
+                          <p className="text-xs text-[#57534E] mt-1">
+                            მნიშვნელოვანი ან საგანგებო განცხადებისთვის საიტის სულ ზედა ნაწილში (მაგ: „იხილეთ სკოლის საგანგებო განაცხადი — გადადი ბმულზე &gt;“).
+                          </p>
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settingsDraft.announcementEnabled)}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              announcementEnabled: e.target.checked,
+                            }))
+                          }
+                          className="w-4 h-4 accent-[#8B1E24]"
+                        />
+                        <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                          {settingsDraft.announcementEnabled
+                            ? 'ბანერი ჩართულია'
+                            : 'ბანერი გამორთულია'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                      <div className="md:col-span-6 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            განცხადების ტექსტი ({LANG_LABEL[editLang]})
+                          </label>
+                          <LangDots
+                            values={getSettingLocMap('announcementText')}
+                            activeLang={editLang}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={MAX_LENGTHS.announcementText}
+                          placeholder="მაგ: იხილეთ სკოლის საგანგებო განაცხადი"
+                          value={getSettingLoc('announcementText')}
+                          onChange={(e) => setSettingLoc('announcementText', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-3 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[#57534E]">
+                            ბმულის წარწერა ({editLang.toUpperCase()})
+                          </label>
+                          <LangDots
+                            values={getSettingLocMap('announcementLinkLabel')}
+                            activeLang={editLang}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={MAX_LENGTHS.announcementLinkLabel}
+                          placeholder={t.announcementDefaultLink}
+                          value={getSettingLoc('announcementLinkLabel')}
+                          onChange={(e) => setSettingLoc('announcementLinkLabel', e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-3 space-y-1.5">
+                        <label className="block text-xs font-medium text-[#57534E]">
+                          ბმული (URL ან /about, /blog)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={300}
+                          placeholder="/blog ან https://..."
+                          value={settingsDraft.announcementUrl || ''}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              announcementUrl: e.target.value,
+                            }))
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                        />
+                      </div>
+                    </div>
+
+                    {getSettingLoc('announcementText').trim() && (
+                      <div className="rounded-lg bg-[#8B1E24] text-white px-4 py-2 text-xs flex flex-wrap items-center gap-2">
+                        <Megaphone className="w-3.5 h-3.5 text-[#F6D58E] shrink-0" />
+                        <span className="font-medium">{getSettingLoc('announcementText')}</span>
+                        {(settingsDraft.announcementUrl || '').trim() && (
+                          <span className="font-semibold text-[#FDE68A] underline underline-offset-4">
+                            {getSettingLoc('announcementLinkLabel').trim() || t.announcementDefaultLink} &gt;
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Annual Student Registration & Homepage Polls Switches */}
+                  <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5DDD0]">
+                      <div>
+                        <h3 className="font-display text-lg font-semibold text-[#1C1917]">
+                          მთავარ გვერდზე გამოკითხვების სექცია
+                        </h3>
+                        <p className="text-xs text-[#57534E] mt-1">
+                          ჩართეთ ან გამორთეთ „გამოკითხვების“ ბლოკი მთავარ გვერდზე.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.pollsEnabled !== false}
+                          onChange={(e) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              pollsEnabled: e.target.checked,
+                            }))
+                          }
+                          className="w-4 h-4 accent-[#8B1E24]"
+                        />
+                        <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                          {settingsDraft.pollsEnabled !== false
+                            ? 'გამოკითხვები ჩართულია'
+                            : 'გამოკითხვები გამორთულია'}
+                        </span>
+                      </label>
+                    </div>
+
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div>
                         <h3 className="font-display text-lg font-semibold text-[#1C1917]">

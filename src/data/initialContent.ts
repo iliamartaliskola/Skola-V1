@@ -4,6 +4,7 @@ import {
   ElectronicMaterial,
   GalleryItem,
   Partner,
+  Poll,
   PublicDocument,
   SchoolEvent,
 } from '../types';
@@ -135,6 +136,7 @@ export const INITIAL_EVENTS: SchoolEvent[] = [
       'Georgiar kaligrafia lehiaketa, irakurketa poetikoa eta ikasleen lanen erakusketa parrokiako zentroan.',
     eventType: 'upcoming',
     dateLabel: '14 აპრილი · 12:00',
+    eventDate: '2026-04-14',
     location: 'Cl. Reyes Católicos, 20, Vitoria-Gasteiz',
     imageUrl: IMAGES.culturalWorkshop,
     isPublished: true,
@@ -152,6 +154,7 @@ export const INITIAL_EVENTS: SchoolEvent[] = [
       'Haurren Gabonetako antzezlana, georgiar gabon-kanta tradizionalak eta familien topaketa.',
     eventType: 'upcoming',
     dateLabel: '20 დეკემბერი · 12:30',
+    eventDate: '2026-12-20',
     location: 'წმ. გიორგის სამრევლო დარბაზი',
     imageUrl: IMAGES.heroClassroom,
     isPublished: true,
@@ -168,7 +171,8 @@ export const INITIAL_EVENTS: SchoolEvent[] = [
     descriptionEu:
       'Horma-irudi elebiduna eta euskara zein georgieraren hitzak eta mendiko tradizioak uztartzen dituen kultura topaketa.',
     eventType: 'completed',
-    dateLabel: 'ოქტომბერი 2026',
+    dateLabel: '18 ოქტომბერი, 2026',
+    eventDate: '2026-10-18',
     location: 'ვიტორია-გასტეიზი, ბასკეთი',
     imageUrl: IMAGES.vitoriaFestival,
     isPublished: true,
@@ -185,7 +189,8 @@ export const INITIAL_EVENTS: SchoolEvent[] = [
     descriptionEu:
       'Georgierazko 100 haur liburu baino gehiago dituen eskolako liburutegiaren irekiera.',
     eventType: 'completed',
-    dateLabel: 'სექტემბერი 2026',
+    dateLabel: '20 სექტემბერი, 2026',
+    eventDate: '2026-09-20',
     location: 'Cl. Reyes Católicos, 20',
     imageUrl: IMAGES.libraryShowcase,
     isPublished: true,
@@ -479,5 +484,80 @@ export const INITIAL_PARTNERS: Partner[] = [
     websiteUrl: '',
     category: 'კულტურული პარტნიორი',
     isPublished: true,
+  },
+];
+
+export const INITIAL_POLLS: Poll[] = [
+  {
+    id: 'poll-cultural-workshop-2026',
+    questionKa: 'რომელი შემოქმედებითი სახელოსნო დავამატოთ საკვირაო სკოლაში მომდევნო თვეში?',
+    questionEs: '¿Qué taller creativo te gustaría añadir el próximo mes en la escuela?',
+    questionEu: 'Zein sormen tailer gehitu nahi zenuke datorren hilean eskolan?',
+    descriptionKa:
+      'თქვენი ხმა დაეხმარება პედაგოგებს დაგეგმონ ბავშვებისთვის ყველაზე საინტერესო დამატებითი წრე.',
+    descriptionEs:
+      'Vuestro voto ayudará al equipo docente a organizar la actividad extraescolar más solicitada.',
+    descriptionEu:
+      'Zuen botoak irakasleei lagunduko die haurrentzako tailer interesgarriena antolatzen.',
+    options: [
+      {
+        labelKa: 'ქართული კალიგრაფიისა და ორნამენტების სახელოსნო',
+        labelEs: 'Taller de caligrafía georgiana y ornamentos',
+        labelEu: 'Georgiar kaligrafia eta apaingarrien tailerra',
+      },
+      {
+        labelKa: 'ქართული ხალხური სიმღერისა და გუნდის წრე',
+        labelEs: 'Coro infantil y canto polifónico georgiano',
+        labelEu: 'Haur abesbatza eta kantu polifoniko georgiarra',
+      },
+      {
+        labelKa: 'ქართული თეატრალური დადგმა და მხატვრული კითხვა',
+        labelEs: 'Teatro infantil y declamación literaria',
+        labelEu: 'Haur antzerkia eta irakurketa artistikoa',
+      },
+      {
+        labelKa: 'ისტორიულ-გეოგრაფიული ვიქტორინა და თამაშები',
+        labelEs: 'Yincana y juegos de historia y geografía',
+        labelEu: 'Historia eta geografia jolasak eta lehiaketak',
+      },
+    ],
+    counts: { o0: 14, o1: 19, o2: 9, o3: 11, o4: 0, o5: 0 },
+    totalVotes: 53,
+    closesAtLabel: 'მიმდინარე გამოკითხვა',
+    allowVoting: true,
+    isPublished: true,
+    isSeedOnly: true,
+  },
+  {
+    id: 'poll-spring-excursion-2026',
+    questionKa: 'საგაზაფხულო ოჯახური ექსკურსიისთვის რომელ ფორმატს ანიჭებთ უპირატესობას?',
+    questionEs: '¿Qué formato preferís para la excursión familiar de primavera?',
+    questionEu: 'Zein formatu nahiago duzue udaberriko familiarteko txangorako?',
+    descriptionKa: 'ბასკეთისა და რიოხის მხარეში ერთობლივი საკვირაო გასვლის დაგეგმვა მშობლების მონაწილეობით.',
+    descriptionEs: 'Planificación de la jornada de convivencia al aire libre para familias y alumnado.',
+    descriptionEu: 'Familientzako eta ikasleentzako udaberriko jardunaldiaren antolaketa.',
+    options: [
+      {
+        labelKa: 'საფეხმავლო გასეირნება ბუნებაში და პიკნიკი (Álava / Gorbeia)',
+        labelEs: 'Ruta natural y pícnic familiar (Álava / Gorbeia)',
+        labelEu: 'Natura ibilbidea eta piknika familian (Araba / Gorbeia)',
+      },
+      {
+        labelKa: 'მუზეუმისა და ისტორიული ქალაქის მონახულება გიდთან ერთად',
+        labelEs: 'Visita cultural a museo y casco histórico',
+        labelEu: 'Museo eta hirigune historiko batera bisita kulturala',
+      },
+      {
+        labelKa: 'სპორტული და ტრადიციული თამაშების დღე პარკში',
+        labelEs: 'Jornada de juegos tradicionales y deporte en el parque',
+        labelEu: 'Kirol eta jolas tradizionalen eguna parkean',
+      },
+    ],
+    counts: { o0: 21, o1: 12, o2: 15, o3: 0, o4: 0, o5: 0 },
+    totalVotes: 48,
+    closesAtLabel: 'გაზაფხულის სეზონი',
+    allowVoting: true,
+    isPublished: true,
+    isSeedOnly: true,
   },
 ];

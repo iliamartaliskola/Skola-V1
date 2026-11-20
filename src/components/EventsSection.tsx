@@ -1,5 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Calendar, CheckCircle2, MapPin } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  CalendarDays,
+  CheckCircle2,
+  MapPin,
+} from 'lucide-react';
 import { pickLocalized, TRANSLATIONS } from '../locales';
 import { Language, SchoolEvent } from '../types';
 import { stripHtml } from '../utils/richText';
@@ -10,7 +16,7 @@ interface EventsSectionProps {
   events: SchoolEvent[];
   searchQuery: string;
   onSelectEvent: (event: SchoolEvent) => void;
-  onOpenFullProjects: () => void;
+  onOpenFullProjects: (initialView?: 'list' | 'calendar') => void;
 }
 
 export const EventsSection: React.FC<EventsSectionProps> = ({
@@ -61,7 +67,8 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
             </h2>
           </div>
 
-          <div className="flex flex-col items-start lg:items-end gap-2.5 self-start md:self-auto shrink-0">
+          <div className="flex flex-col items-start md:items-end gap-2.5 self-start md:self-auto md:ml-auto shrink-0">
+            {/* Status Filter Tabs */}
             <div
               role="tablist"
               aria-label={t.eventsTitle}
@@ -91,16 +98,27 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
               ))}
             </div>
 
-            <a
-              href={routePaths.projects()}
-              onClick={(e) => handleLinkClick(e, onOpenFullProjects)}
-              className="hidden lg:inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
-            >
-              <span className="tabular-nums">
-                {t.openFullProjectsBtn} ({events.length})
-              </span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
+            <div className="hidden lg:flex items-center gap-2">
+              <a
+                href={routePaths.projects('calendar')}
+                onClick={(e) => handleLinkClick(e, () => onOpenFullProjects('calendar'))}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#57534E] hover:text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <CalendarDays className="w-4 h-4 text-[#8B1E24]" />
+                <span>{t.eventsOpenFullCalendarBtn}</span>
+              </a>
+
+              <a
+                href={routePaths.projects('list')}
+                onClick={(e) => handleLinkClick(e, () => onOpenFullProjects('list'))}
+                className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <span className="tabular-nums">
+                  {t.openFullProjectsBtn} ({events.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
           </div>
         </div>
 
@@ -182,11 +200,20 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
           </div>
         )}
 
-        <div className="mt-8 flex justify-center lg:hidden">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:hidden">
           <a
-            href={routePaths.projects()}
-            onClick={(e) => handleLinkClick(e, onOpenFullProjects)}
-            className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors whitespace-nowrap"
+            href={routePaths.projects('calendar')}
+            onClick={(e) => handleLinkClick(e, () => onOpenFullProjects('calendar'))}
+            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors whitespace-nowrap"
+          >
+            <CalendarDays className="w-4 h-4 text-[#8B1E24]" />
+            <span>{t.eventsOpenFullCalendarBtn}</span>
+          </a>
+
+          <a
+            href={routePaths.projects('list')}
+            onClick={(e) => handleLinkClick(e, () => onOpenFullProjects('list'))}
+            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-xl transition-colors whitespace-nowrap"
           >
             <Calendar className="w-4 h-4" />
             <span className="tabular-nums">

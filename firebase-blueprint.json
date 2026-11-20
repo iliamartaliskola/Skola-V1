@@ -87,6 +87,7 @@
         "descriptionEu": { "type": "string", "maxLength": 15000 },
         "eventType": { "type": "string", "enum": ["upcoming", "completed"] },
         "dateLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 20 },
         "location": { "type": "string", "minLength": 1, "maxLength": 120 },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "isPublished": { "type": "boolean" },
@@ -94,6 +95,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["titleKa", "descriptionKa", "eventType", "dateLabel", "location", "isPublished", "createdAt", "updatedAt"]
+    },
+    "CalendarNote": {
+      "title": "CalendarNote",
+      "description": "Lightweight one-time calendar entry such as a parent meeting, organizational notice, or custom school holiday",
+      "type": "object",
+      "properties": {
+        "titleKa": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEs": { "type": "string", "maxLength": 160 },
+        "titleEu": { "type": "string", "maxLength": 160 },
+        "noteKa": { "type": "string", "maxLength": 1500 },
+        "noteEs": { "type": "string", "maxLength": 1500 },
+        "noteEu": { "type": "string", "maxLength": 1500 },
+        "eventDate": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "timeLabel": { "type": "string", "maxLength": 40 },
+        "noteType": { "type": "string", "enum": ["meeting", "notice", "holiday"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleKa", "eventDate", "noteType", "isPublished", "createdAt", "updatedAt"]
     },
     "BlogPost": {
       "title": "BlogPost",
@@ -216,12 +238,76 @@
       },
       "required": ["senderName", "email", "subject", "message", "status", "createdAt"]
     },
+    "Poll": {
+      "title": "Poll",
+      "description": "Homepage community survey allowing visitors to vote on school topics",
+      "type": "object",
+      "properties": {
+        "questionKa": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "questionEs": { "type": "string", "maxLength": 240 },
+        "questionEu": { "type": "string", "maxLength": 240 },
+        "descriptionKa": { "type": "string", "maxLength": 600 },
+        "descriptionEs": { "type": "string", "maxLength": 600 },
+        "descriptionEu": { "type": "string", "maxLength": 600 },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "labelKa": { "type": "string", "minLength": 1, "maxLength": 140 },
+              "labelEs": { "type": "string", "maxLength": 140 },
+              "labelEu": { "type": "string", "maxLength": 140 }
+            },
+            "required": ["labelKa"]
+          }
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "o0": { "type": "integer" },
+            "o1": { "type": "integer" },
+            "o2": { "type": "integer" },
+            "o3": { "type": "integer" },
+            "o4": { "type": "integer" },
+            "o5": { "type": "integer" }
+          },
+          "required": ["o0", "o1", "o2", "o3", "o4", "o5"]
+        },
+        "totalVotes": { "type": "integer" },
+        "closesAtLabel": { "type": "string", "maxLength": 60 },
+        "lastVoterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "allowVoting": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionKa", "options", "counts", "totalVotes", "allowVoting", "isPublished", "createdAt", "updatedAt"]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Device-bound vote ledger enforcing one vote per device per poll",
+      "type": "object",
+      "properties": {
+        "optionIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["optionIndex", "createdAt"]
+    },
     "SchoolSettings": {
       "title": "SchoolSettings",
-      "description": "Dynamic school settings including annual registration toggle and editable site copy",
+      "description": "Dynamic school settings including annual registration toggle, announcement banner, polls toggle, and editable site copy",
       "type": "object",
       "properties": {
         "registrationOpen": { "type": "boolean" },
+        "pollsEnabled": { "type": "boolean" },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementTextKa": { "type": "string", "maxLength": 240 },
+        "announcementTextEs": { "type": "string", "maxLength": 240 },
+        "announcementTextEu": { "type": "string", "maxLength": 240 },
+        "announcementLinkLabelKa": { "type": "string", "maxLength": 80 },
+        "announcementLinkLabelEs": { "type": "string", "maxLength": 80 },
+        "announcementLinkLabelEu": { "type": "string", "maxLength": 80 },
+        "announcementUrl": { "type": "string", "maxLength": 300 },
         "registrationNoticeKa": { "type": "string", "maxLength": 1500 },
         "registrationNoticeEs": { "type": "string", "maxLength": 1500 },
         "registrationNoticeEu": { "type": "string", "maxLength": 1500 },
@@ -311,6 +397,18 @@
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
       "description": "Messages from the public contact form"
+    },
+    "/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/Poll" },
+      "description": "Community polls and live vote counts"
+    },
+    "/polls/{pollId}/votes/{deviceId}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "Device-bound vote ledger ensuring one vote per device per poll"
+    },
+    "/calendarNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CalendarNote" },
+      "description": "One-time calendar meetings, short notices, and custom holidays"
     }
   }
 }

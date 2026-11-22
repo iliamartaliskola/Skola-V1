@@ -18,6 +18,7 @@ import { GalleryAndBlogSection } from './components/GalleryAndBlogSection';
 import { GalleryReaderModal } from './components/GalleryReaderModal';
 import { Header } from './components/Header';
 import { HeroAndSearch, SearchHit } from './components/HeroAndSearch';
+import { KancelariaPage } from './components/KancelariaPage';
 import { LibraryAndMaterialsSection } from './components/LibraryAndMaterialsSection';
 import { MaterialReaderModal } from './components/MaterialReaderModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -70,6 +71,7 @@ import {
 import { getCachedDeviceVoterId, getDeviceVoterId } from './utils/deviceId';
 import {
   getPageViewPath,
+  isKancelariaRoute,
   isMmartveliRoute,
   PageView,
   parseCurrentRoute,
@@ -122,6 +124,7 @@ function SchoolPlatform() {
   const [selectedMaterial, setSelectedMaterial] = useState<ElectronicMaterial | null>(null);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [adminOpen, setAdminOpen] = useState(() => initialRoute.isAdmin);
+  const [kancelariaOpen, setKancelariaOpen] = useState(() => initialRoute.isKancelaria);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
@@ -135,6 +138,9 @@ function SchoolPlatform() {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 5000);
   }, []);
+
+  const handleToastSuccess = useCallback((msg: string) => pushToast('success', msg), [pushToast]);
+  const handleToastError = useCallback((msg: string) => pushToast('error', msg), [pushToast]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -250,12 +256,19 @@ function SchoolPlatform() {
   const syncStateFromLocation = useCallback(
     (isPopNavigation: boolean) => {
       const route = parseCurrentRoute();
+      if (route.isKancelaria) {
+        setKancelariaOpen(true);
+        setAdminOpen(false);
+        return;
+      }
       if (route.isAdmin) {
         setAdminOpen(true);
+        setKancelariaOpen(false);
         return;
       }
       if (isPopNavigation) {
         setAdminOpen(false);
+        setKancelariaOpen(false);
         setPageView(route.pageView);
         setProjectsView(route.projectsView);
         if (route.pageView === 'materials') {
@@ -348,7 +361,7 @@ function SchoolPlatform() {
       selectedGallery,
       selectedMaterial,
       selectedBook,
-      adminOpen,
+      adminOpen: adminOpen || kancelariaOpen,
       events,
       pageView,
     });
@@ -361,18 +374,20 @@ function SchoolPlatform() {
     selectedMaterial,
     selectedBook,
     adminOpen,
+    kancelariaOpen,
     events,
     pageView,
   ]);
 
-  // Initialize Google Analytics 4 & record SPA page_view (excluded in /mmartveli admin view)
+  // Initialize Google Analytics 4 & record SPA page_view (excluded in /mmartveli admin & kancelaria views)
   useEffect(() => {
-    if (!gaMeasurementId || adminOpen) return;
+    if (!gaMeasurementId || adminOpen || kancelariaOpen) return;
     const ready = initGoogleAnalytics(gaMeasurementId);
     if (!ready) return;
 
-    const currentPath =
-      window.location.pathname === '/mmartveli' ? '/' : window.location.pathname || '/';
+    const currentPath = window.location.pathname.startsWith('/mmartveli')
+      ? '/'
+      : window.location.pathname || '/';
     trackPageView(gaMeasurementId, `${currentPath}?lang=${lang}`, document.title);
   }, [
     gaMeasurementId,
@@ -383,19 +398,20 @@ function SchoolPlatform() {
     selectedMaterial,
     selectedBook,
     adminOpen,
+    kancelariaOpen,
     pageView,
   ]);
 
   // Track debounced search queries in GA4
   useEffect(() => {
-    if (!gaMeasurementId || adminOpen) return;
+    if (!gaMeasurementId || adminOpen || kancelariaOpen) return;
     const q = searchQuery.trim();
     if (q.length < 2) return;
     const timer = window.setTimeout(() => {
       trackSiteEvent('search', { search_term: q.slice(0, 80) });
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [gaMeasurementId, searchQuery, adminOpen]);
+  }, [gaMeasurementId, searchQuery, adminOpen, kancelariaOpen]);
 
   const pushPathIfChanged = (targetPath: string) => {
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -640,12 +656,25 @@ function SchoolPlatform() {
       book.id,
     );
 
-  const handleCloseAdmin = () => {
+  const handleOpenAdmin = useCallback(() => {
+    setKancelariaOpen(false);
+    setAdminOpen(true);
+    pushPathIfChanged(routePaths.admin());
+  }, []);
+
+  const handleOpenKancelaria = useCallback(() => {
     setAdminOpen(false);
-    if (isMmartveliRoute()) {
+    setKancelariaOpen(true);
+    pushPathIfChanged(routePaths.kancelaria());
+  }, []);
+
+  const handleCloseAdmin = useCallback(() => {
+    setAdminOpen(false);
+    setKancelariaOpen(false);
+    if (isMmartveliRoute() || isKancelariaRoute()) {
       window.history.pushState({}, '', '/');
     }
-  };
+  }, []);
 
   const handleFullLibraryTabChange = (tab: 'books' | 'materials') => {
     setLibraryTab(tab);
@@ -953,6 +982,7 @@ function SchoolPlatform() {
       <AdminDashboardModal
         isOpen={adminOpen}
         onClose={handleCloseAdmin}
+        onOpenKancelaria={handleOpenKancelaria}
         lang={lang}
         user={user}
         isAuthorizedAdmin={isAuthorizedAdmin}
@@ -966,8 +996,19 @@ function SchoolPlatform() {
         publicDocumentsInDb={dbPublicDocuments}
         partnersInDb={dbPartners}
         pollsInDb={dbPolls}
-        onSuccess={(msg) => pushToast('success', msg)}
-        onError={(msg) => pushToast('error', msg)}
+        onSuccess={handleToastSuccess}
+        onError={handleToastError}
+      />
+
+      <KancelariaPage
+        isOpen={kancelariaOpen}
+        lang={lang}
+        user={user}
+        isAuthorizedAdmin={isAuthorizedAdmin}
+        onOpenAdminPanel={handleOpenAdmin}
+        onBackToSite={handleCloseAdmin}
+        onSuccess={handleToastSuccess}
+        onError={handleToastError}
       />
 
       <OfflineIndicator lang={lang} />
@@ -976,6 +1017,7 @@ function SchoolPlatform() {
         lang={lang}
         hidden={
           adminOpen ||
+          kancelariaOpen ||
           Boolean(bookToReserve) ||
           Boolean(selectedPost) ||
           Boolean(selectedProject) ||

@@ -1,12 +1,11 @@
 {
-  "projectId": "prismatic-setup-zlxdt",
-  "appId": "1:1090956272658:web:2b8491fb375f6b23c964cb",
-  "apiKey": "AIzaSyAf5NK0Ltia2jwsGdw4VzME3pY-0gdPp7s",
-  "authDomain": "prismatic-setup-zlxdt.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c",
-  "storageBucket": "prismatic-setup-zlxdt.firebasestorage.app",
-  "messagingSenderId": "1090956272658",
+  "projectId": "gen-lang-client-0788239688",
+  "appId": "1:657222086149:web:12b11bd116921557a8766c",
+  "apiKey": "AIzaSyAh6LuaL1ku2AUwAXz7GjY01EB5g3zW9xI",
+  "authDomain": "gen-lang-client-0788239688.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0788239688.firebasestorage.app",
+  "messagingSenderId": "657222086149",
   "measurementId": "",
-  "oAuthClientId": "1090956272658-qqi3k3036pqv5l5cs0mp96fesrh27lq9.apps.googleusercontent.com",
+  "oAuthClientId": "657222086149-jhkvatp5jqr5n164jdqlfferjsqu2usj.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

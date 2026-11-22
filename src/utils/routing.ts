@@ -2,6 +2,7 @@ export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'pr
 
 export interface ParsedRoute {
   isAdmin: boolean;
+  isKancelaria: boolean;
   pageView: PageView;
   projectsView: 'list' | 'calendar';
   postId: string | null;
@@ -11,14 +12,29 @@ export interface ParsedRoute {
   bookId: string | null;
 }
 
+export function isKancelariaRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.toLowerCase();
+  return (
+    path === '/mmartveli/kancelaria' ||
+    path.endsWith('/mmartveli/kancelaria') ||
+    hash === '#kancelaria' ||
+    hash === '#mmartveli/kancelaria'
+  );
+}
+
 export function isMmartveliRoute(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isKancelariaRoute()) return false;
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   return path === '/mmartveli' || path.endsWith('/mmartveli') || window.location.hash.toLowerCase() === '#mmartveli';
 }
 
 export const routePaths = {
   home: (sectionId?: string) => (sectionId ? `/#${sectionId}` : '/'),
+  admin: () => '/mmartveli',
+  kancelaria: () => '/mmartveli/kancelaria',
   about: () => '/about',
   projects: (view?: 'list' | 'calendar') =>
     view === 'calendar' ? '/projects?view=calendar' : '/projects',
@@ -64,6 +80,7 @@ export function parseCurrentRoute(): ParsedRoute {
   if (typeof window === 'undefined') {
     return {
       isAdmin: false,
+      isKancelaria: false,
       pageView: 'home',
       projectsView: 'list',
       postId: null,
@@ -74,6 +91,7 @@ export function parseCurrentRoute(): ParsedRoute {
     };
   }
 
+  const kancelaria = isKancelariaRoute();
   const admin = isMmartveliRoute();
   const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
   const segments = rawPath.split('/').filter(Boolean);
@@ -99,7 +117,7 @@ export function parseCurrentRoute(): ParsedRoute {
   let materialId: string | null = queryMaterial;
   let bookId: string | null = queryBook;
 
-  if (!admin) {
+  if (!admin && !kancelaria) {
     if (first === 'about') {
       pageView = 'about';
     } else if (first === 'projects') {
@@ -141,6 +159,7 @@ export function parseCurrentRoute(): ParsedRoute {
 
   return {
     isAdmin: admin,
+    isKancelaria: kancelaria,
     pageView,
     projectsView,
     postId,

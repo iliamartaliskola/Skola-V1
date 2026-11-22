@@ -325,3 +325,70 @@ export interface ToastNotice {
   type: 'success' | 'error' | 'info';
   message: string;
 }
+
+export type ChancelleryModule = 'documents' | 'correspondence' | 'inventory' | 'notes';
+
+export type CorrespondenceDirection = 'incoming' | 'outgoing';
+export type CorrespondenceStatus = 'received' | 'sent' | 'pending' | 'archived';
+export type InventoryCondition = 'new' | 'good' | 'repair' | 'writeoff';
+export type NoteStatus = 'active' | 'important' | 'done';
+
+export interface ChancelleryAttachment {
+  fileId: string;
+  name: string;
+  mimeType: string;
+  webViewLink?: string;
+  sizeBytes?: number;
+}
+
+export interface ChancelleryEntry {
+  id: string;
+  module: ChancelleryModule;
+  title: string;
+  category: string;
+  date: string; // YYYY-MM-DD
+  summary: string;
+  responsible?: string;
+  // Correspondence fields
+  direction?: CorrespondenceDirection;
+  registryNumber?: string;
+  counterparty?: string; // Sender or Recipient
+  correspondenceStatus?: CorrespondenceStatus;
+  // Inventory fields
+  inventoryCode?: string;
+  quantity?: number;
+  condition?: InventoryCondition;
+  location?: string;
+  // Note fields
+  noteStatus?: NoteStatus;
+  // Linked Google Drive file
+  attachment?: ChancelleryAttachment;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChancelleryRegistryFile {
+  version: number;
+  updatedAt: string;
+  entries: ChancelleryEntry[];
+}
+
+export interface DriveWorkspaceFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  parents?: string[];
+}
+
+export interface ChancelleryFolderMap {
+  rootId: string;
+  rootWebViewLink?: string;
+  documentsId: string;
+  correspondenceId: string;
+  inventoryId: string;
+  notesId: string;
+}
+

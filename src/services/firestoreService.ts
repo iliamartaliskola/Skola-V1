@@ -114,63 +114,113 @@ export function subscribeSchoolSettings(onData: (settings: SchoolSettings) => vo
   );
 }
 
-export async function adminSaveSchoolSettings(settings: SchoolSettings) {
+export interface SchoolSettingsSaveResult {
+  scope: 'full' | 'banner_and_polls' | 'banner_core' | 'about_only' | 'base_only';
+}
+
+export async function adminSaveSchoolSettings(
+  settings: SchoolSettings,
+): Promise<SchoolSettingsSaveResult> {
   const path = 'settings/school';
   const rawGaId = (settings.gaMeasurementId || '').trim().toUpperCase();
   const normalizedGaId = /^G-[A-Z0-9]{4,20}$/.test(rawGaId) ? rawGaId : '';
-  try {
-    await setDoc(doc(db, 'settings', 'school'), {
-      registrationOpen: Boolean(settings.registrationOpen),
-      pollsEnabled: settings.pollsEnabled !== false,
-      announcementEnabled: Boolean(settings.announcementEnabled),
-      announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
-      announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
-      announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
-      announcementLinkLabelKa: (settings.announcementLinkLabelKa || '').trim().slice(0, 80),
-      announcementLinkLabelEs: (settings.announcementLinkLabelEs || '').trim().slice(0, 80),
-      announcementLinkLabelEu: (settings.announcementLinkLabelEu || '').trim().slice(0, 80),
-      announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
-      registrationNoticeKa: (settings.registrationNoticeKa || '').trim().slice(0, 1500),
-      registrationNoticeEs: (settings.registrationNoticeEs || '').trim().slice(0, 1500),
-      registrationNoticeEu: (settings.registrationNoticeEu || '').trim().slice(0, 1500),
-      heroTitleKa: (settings.heroTitleKa || '').trim().slice(0, 200),
-      heroTitleEs: (settings.heroTitleEs || '').trim().slice(0, 200),
-      heroTitleEu: (settings.heroTitleEu || '').trim().slice(0, 200),
-      heroSubtitleKa: (settings.heroSubtitleKa || '').trim().slice(0, 2000),
-      heroSubtitleEs: (settings.heroSubtitleEs || '').trim().slice(0, 2000),
-      heroSubtitleEu: (settings.heroSubtitleEu || '').trim().slice(0, 2000),
-      programLeadKa: (settings.programLeadKa || '').trim().slice(0, 1500),
-      programLeadEs: (settings.programLeadEs || '').trim().slice(0, 1500),
-      programLeadEu: (settings.programLeadEu || '').trim().slice(0, 1500),
-      scheduleKa: (settings.scheduleKa || '').trim().slice(0, 120),
-      scheduleEs: (settings.scheduleEs || '').trim().slice(0, 120),
-      scheduleEu: (settings.scheduleEu || '').trim().slice(0, 120),
-      aboutHistoryKa: (settings.aboutHistoryKa || '').trim().slice(0, 15000),
-      aboutHistoryEs: (settings.aboutHistoryEs || '').trim().slice(0, 15000),
-      aboutHistoryEu: (settings.aboutHistoryEu || '').trim().slice(0, 15000),
-      aboutRulesKa: (settings.aboutRulesKa || '').trim().slice(0, 15000),
-      aboutRulesEs: (settings.aboutRulesEs || '').trim().slice(0, 15000),
-      aboutRulesEu: (settings.aboutRulesEu || '').trim().slice(0, 15000),
-      aboutAdmissionsKa: (settings.aboutAdmissionsKa || '').trim().slice(0, 15000),
-      aboutAdmissionsEs: (settings.aboutAdmissionsEs || '').trim().slice(0, 15000),
-      aboutAdmissionsEu: (settings.aboutAdmissionsEu || '').trim().slice(0, 15000),
-      aboutOtherKa: (settings.aboutOtherKa || '').trim().slice(0, 15000),
-      aboutOtherEs: (settings.aboutOtherEs || '').trim().slice(0, 15000),
-      aboutOtherEu: (settings.aboutOtherEu || '').trim().slice(0, 15000),
-      address: (settings.address || '').trim().slice(0, 200),
-      phone: (settings.phone || '').trim().slice(0, 40),
-      email: (settings.email || '').trim().slice(0, 120),
-      facebookUrl: (settings.facebookUrl || '').trim().slice(0, 300),
-      youtubeUrl: (settings.youtubeUrl || '').trim().slice(0, 300),
-      gaMeasurementId: normalizedGaId,
-      seoDescriptionKa: (settings.seoDescriptionKa || '').trim().slice(0, 320),
-      seoDescriptionEs: (settings.seoDescriptionEs || '').trim().slice(0, 320),
-      seoDescriptionEu: (settings.seoDescriptionEu || '').trim().slice(0, 320),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+
+  const basePayload = {
+    registrationOpen: Boolean(settings.registrationOpen),
+    registrationNoticeKa: (settings.registrationNoticeKa || '').trim().slice(0, 1500),
+    registrationNoticeEs: (settings.registrationNoticeEs || '').trim().slice(0, 1500),
+    registrationNoticeEu: (settings.registrationNoticeEu || '').trim().slice(0, 1500),
+    heroTitleKa: (settings.heroTitleKa || '').trim().slice(0, 200),
+    heroTitleEs: (settings.heroTitleEs || '').trim().slice(0, 200),
+    heroTitleEu: (settings.heroTitleEu || '').trim().slice(0, 200),
+    heroSubtitleKa: (settings.heroSubtitleKa || '').trim().slice(0, 2000),
+    heroSubtitleEs: (settings.heroSubtitleEs || '').trim().slice(0, 2000),
+    heroSubtitleEu: (settings.heroSubtitleEu || '').trim().slice(0, 2000),
+    programLeadKa: (settings.programLeadKa || '').trim().slice(0, 1500),
+    programLeadEs: (settings.programLeadEs || '').trim().slice(0, 1500),
+    programLeadEu: (settings.programLeadEu || '').trim().slice(0, 1500),
+    scheduleKa: (settings.scheduleKa || '').trim().slice(0, 120),
+    scheduleEs: (settings.scheduleEs || '').trim().slice(0, 120),
+    scheduleEu: (settings.scheduleEu || '').trim().slice(0, 120),
+    address: (settings.address || '').trim().slice(0, 200),
+    phone: (settings.phone || '').trim().slice(0, 40),
+    email: (settings.email || '').trim().slice(0, 120),
+    facebookUrl: (settings.facebookUrl || '').trim().slice(0, 300),
+    youtubeUrl: (settings.youtubeUrl || '').trim().slice(0, 300),
+    gaMeasurementId: normalizedGaId,
+    seoDescriptionKa: (settings.seoDescriptionKa || '').trim().slice(0, 320),
+    seoDescriptionEs: (settings.seoDescriptionEs || '').trim().slice(0, 320),
+    seoDescriptionEu: (settings.seoDescriptionEu || '').trim().slice(0, 320),
+    updatedAt: serverTimestamp(),
+  };
+
+  const bannerAndPollsPayload = {
+    pollsEnabled: settings.pollsEnabled !== false,
+    announcementEnabled: Boolean(settings.announcementEnabled),
+    announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
+    announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
+    announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
+    announcementLinkLabelKa: (settings.announcementLinkLabelKa || '').trim().slice(0, 80),
+    announcementLinkLabelEs: (settings.announcementLinkLabelEs || '').trim().slice(0, 80),
+    announcementLinkLabelEu: (settings.announcementLinkLabelEu || '').trim().slice(0, 80),
+    announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
+  };
+
+  const bannerCorePayload = {
+    pollsEnabled: settings.pollsEnabled !== false,
+    announcementEnabled: Boolean(settings.announcementEnabled),
+    announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
+    announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
+    announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
+    announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
+  };
+
+  const aboutPayload = {
+    aboutHistoryKa: (settings.aboutHistoryKa || '').trim().slice(0, 15000),
+    aboutHistoryEs: (settings.aboutHistoryEs || '').trim().slice(0, 15000),
+    aboutHistoryEu: (settings.aboutHistoryEu || '').trim().slice(0, 15000),
+    aboutRulesKa: (settings.aboutRulesKa || '').trim().slice(0, 15000),
+    aboutRulesEs: (settings.aboutRulesEs || '').trim().slice(0, 15000),
+    aboutRulesEu: (settings.aboutRulesEu || '').trim().slice(0, 15000),
+    aboutAdmissionsKa: (settings.aboutAdmissionsKa || '').trim().slice(0, 15000),
+    aboutAdmissionsEs: (settings.aboutAdmissionsEs || '').trim().slice(0, 15000),
+    aboutAdmissionsEu: (settings.aboutAdmissionsEu || '').trim().slice(0, 15000),
+    aboutOtherKa: (settings.aboutOtherKa || '').trim().slice(0, 15000),
+    aboutOtherEs: (settings.aboutOtherEs || '').trim().slice(0, 15000),
+    aboutOtherEu: (settings.aboutOtherEu || '').trim().slice(0, 15000),
+  };
+
+  const candidates: Array<{
+    scope: SchoolSettingsSaveResult['scope'];
+    data: Record<string, unknown>;
+  }> = [
+    { scope: 'full', data: { ...basePayload, ...bannerAndPollsPayload, ...aboutPayload } },
+    { scope: 'banner_and_polls', data: { ...basePayload, ...bannerAndPollsPayload } },
+    { scope: 'banner_core', data: { ...basePayload, ...bannerCorePayload } },
+    { scope: 'about_only', data: { ...basePayload, ...aboutPayload } },
+    { scope: 'base_only', data: basePayload },
+  ];
+
+  const ref = doc(db, 'settings', 'school');
+  let lastError: unknown = null;
+
+  for (const candidate of candidates) {
+    try {
+      await setDoc(ref, candidate.data);
+      return { scope: candidate.scope };
+    } catch (err) {
+      lastError = err;
+      const code = (err as { code?: string })?.code;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isPermDenied =
+        code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+      if (!isPermDenied) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    }
   }
+
+  handleFirestoreError(lastError, OperationType.WRITE, path);
 }
 
 export async function checkIsAdminUser(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {

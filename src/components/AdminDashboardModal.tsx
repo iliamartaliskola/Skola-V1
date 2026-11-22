@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   BookOpen,
+  Briefcase,
   Building2,
   Calendar,
   CheckCircle2,
@@ -92,9 +93,21 @@ import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
 
+const PRISMATIC_RULES_CONSOLE_URL =
+  'https://console.firebase.google.com/project/prismatic-setup-zlxdt/firestore/databases/ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c/rules';
+
+function formatAdminError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  if (raw.includes('Missing or insufficient permissions')) {
+    return 'წვდომის შეზღუდვა Firestore-ში: გთხოვთ გადაამოწმოთ ადმინისტრატორის ანგარიში ან გამოაქვეყნოთ განახლებული firestore.rules Firebase Console-ში.';
+  }
+  return raw || fallback;
+}
+
 interface AdminDashboardModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenKancelaria: () => void;
   lang: Language;
   user: User | null;
   isAuthorizedAdmin: boolean;
@@ -142,6 +155,8 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: string;
     groupRequests: string;
     groupSchool: string;
+    groupOffice: string;
+    chancelleryBtn: string;
   }
 > = {
   ka: {
@@ -151,6 +166,8 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'სასკოლო კონტენტი',
     groupRequests: 'მომართვები და ჯავშნები',
     groupSchool: 'სკოლა და პარამეტრები',
+    groupOffice: 'შიდა ოფისი (Drive)',
+    chancelleryBtn: 'კანცელარია',
   },
   es: {
     menuTitle: 'Menú de gestión',
@@ -159,6 +176,8 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'Contenido escolar',
     groupRequests: 'Solicitudes y mensajes',
     groupSchool: 'Escuela y ajustes',
+    groupOffice: 'Oficina interna (Drive)',
+    chancelleryBtn: 'Cancillería',
   },
   eu: {
     menuTitle: 'Kudeaketa menua',
@@ -167,6 +186,8 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'Eskolako edukia',
     groupRequests: 'Eskaerak eta mezuak',
     groupSchool: 'Eskola eta ezarpenak',
+    groupOffice: 'Barne bulegoa (Drive)',
+    chancelleryBtn: 'Idazkaritza',
   },
 };
 
@@ -202,6 +223,7 @@ function LangDots({ values, activeLang }: { values: LocalizedField; activeLang: 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   onClose,
+  onOpenKancelaria,
   lang,
   user,
   isAuthorizedAdmin,
@@ -271,6 +293,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Settings Form Draft
   const [settingsDraft, setSettingsDraft] = useState<SchoolSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsRulesWarning, setSettingsRulesWarning] = useState<
+    null | 'banner_and_polls' | 'banner_core' | 'about_only' | 'base_only'
+  >(null);
 
   useEffect(() => {
     setSettingsDraft(settings);
@@ -639,29 +664,41 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             </div>
           </div>
 
-          {/* Right Toolbar Controls: Unified Editing Language Switcher + Auth + Back to Site */}
+          {/* Right Toolbar Controls: Chancellery Quick Link + Editing Language Switcher + Auth + Back to Site */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {isAuthorizedAdmin && (
-              <div className="inline-flex items-center gap-1.5 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg p-1">
-                <span className="hidden md:inline-flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-[#57534E]">
-                  <Globe className="w-3.5 h-3.5 text-[#8B1E24]" />
-                  {t.editLangLabel}
-                </span>
-                {(['ka', 'es', 'eu'] as Language[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setEditLang(code)}
-                    className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      editLang === code
-                        ? 'bg-[#8B1E24] text-white shadow-xs'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    {code === 'ka' ? 'ქარ' : code === 'es' ? 'ES' : 'EU'}
-                  </button>
-                ))}
-              </div>
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenKancelaria}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer bg-[#FBF3E0] hover:bg-[#F5E6C4] text-[#8B1E24] border-[#C58B17]/40"
+                >
+                  <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                  <span>{ADMIN_NAV_TEXT[lang].chancelleryBtn}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                </button>
+
+                <div className="inline-flex items-center gap-1.5 bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg p-1">
+                  <span className="hidden md:inline-flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-[#57534E]">
+                    <Globe className="w-3.5 h-3.5 text-[#8B1E24]" />
+                    {t.editLangLabel}
+                  </span>
+                  {(['ka', 'es', 'eu'] as Language[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setEditLang(code)}
+                      className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        editLang === code
+                          ? 'bg-[#8B1E24] text-white shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {code === 'ka' ? 'ქარ' : code === 'es' ? 'ES' : 'EU'}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
 
             {user && (
@@ -726,11 +763,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             id: string;
             title: string;
             items: Array<{
-              key: AdminTab;
+              key: AdminTab | 'kancelaria';
               label: string;
               icon: React.ComponentType<{ className?: string }>;
               count: number | null;
               hasAlert?: boolean;
+              isExternalRoute?: boolean;
             }>;
           }> = [
             {
@@ -815,6 +853,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 },
               ],
             },
+            {
+              id: 'office',
+              title: navCopy.groupOffice,
+              items: [
+                {
+                  key: 'kancelaria',
+                  label: navCopy.chancelleryBtn,
+                  icon: Briefcase,
+                  count: null,
+                  isExternalRoute: true,
+                },
+              ],
+            },
           ];
 
           const allNavItems = navGroups.flatMap((g) => g.items);
@@ -875,7 +926,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             <button
                               key={item.key}
                               type="button"
-                              onClick={() => handleSelectTab(item.key)}
+                              onClick={() => {
+                                if (item.key === 'kancelaria') {
+                                  onOpenKancelaria();
+                                } else {
+                                  handleSelectTab(item.key);
+                                }
+                              }}
                               title={sidebarCollapsed ? badgeTitle : undefined}
                               aria-label={badgeTitle}
                               aria-current={isActive ? 'page' : undefined}
@@ -975,7 +1032,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <button
                           key={item.key}
                           type="button"
-                          onClick={() => handleSelectTab(item.key)}
+                          onClick={() => {
+                            if (item.key === 'kancelaria') {
+                              onOpenKancelaria();
+                            } else {
+                              handleSelectTab(item.key);
+                            }
+                          }}
                           aria-current={isActive ? 'page' : undefined}
                           className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                             isActive
@@ -3098,12 +3161,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       e.preventDefault();
                       setSavingSettings(true);
                       try {
-                        await adminSaveSchoolSettings(settingsDraft);
-                        onSuccess('„ჩვენს შესახებ“ გვერდის ტექსტები შენახულია');
+                        const result = await adminSaveSchoolSettings(settingsDraft);
+                        if (result.scope === 'full' || result.scope === 'about_only') {
+                          setSettingsRulesWarning(result.scope === 'full' ? null : result.scope);
+                          onSuccess('„ჩვენს შესახებ“ გვერდის ტექსტები შენახულია');
+                        } else {
+                          setSettingsRulesWarning(result.scope);
+                          onError(
+                            '„ჩვენს შესახებ“ ველების შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                          );
+                        }
                       } catch (err) {
-                        onError(
-                          err instanceof Error ? err.message : 'Error saving about texts',
-                        );
+                        onError(formatAdminError(err, 'Error saving about texts'));
                       } finally {
                         setSavingSettings(false);
                       }
@@ -3846,14 +3915,26 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           setSettingsDraft(nextSettings);
                           setTogglingPollsSection(true);
                           try {
-                            await adminSaveSchoolSettings(nextSettings);
-                            onSuccess(
-                              nextEnabled
-                                ? 'გამოკითხვების სექცია ჩაირთო'
-                                : 'გამოკითხვების სექცია გამოირთო',
-                            );
+                            const result = await adminSaveSchoolSettings(nextSettings);
+                            if (
+                              result.scope === 'full' ||
+                              result.scope === 'banner_and_polls' ||
+                              result.scope === 'banner_core'
+                            ) {
+                              setSettingsRulesWarning(result.scope === 'full' ? null : result.scope);
+                              onSuccess(
+                                nextEnabled
+                                  ? 'გამოკითხვების სექცია ჩაირთო'
+                                  : 'გამოკითხვების სექცია გამოირთო',
+                              );
+                            } else {
+                              setSettingsRulesWarning(result.scope);
+                              onError(
+                                'გამოკითხვების ჩართვა/გამორთვის შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                              );
+                            }
                           } catch (err) {
-                            onError(err instanceof Error ? err.message : 'Error updating setting');
+                            onError(formatAdminError(err, 'Error updating setting'));
                           } finally {
                             setTogglingPollsSection(false);
                           }
@@ -4288,16 +4369,48 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     e.preventDefault();
                     setSavingSettings(true);
                     try {
-                      await adminSaveSchoolSettings(settingsDraft);
-                      onSuccess('სკოლის პარამეტრები და ტექსტები შენახულია');
+                      const result = await adminSaveSchoolSettings(settingsDraft);
+                      if (result.scope === 'full') {
+                        setSettingsRulesWarning(null);
+                        onSuccess('სკოლის პარამეტრები და ტექსტები შენახულია');
+                      } else if (
+                        result.scope === 'banner_and_polls' ||
+                        result.scope === 'banner_core'
+                      ) {
+                        setSettingsRulesWarning(result.scope);
+                        onSuccess('ძირითადი პარამეტრები და განცხადების ბანერი შენახულია');
+                      } else {
+                        setSettingsRulesWarning(result.scope);
+                        onError(
+                          'ძირითადი პარამეტრები შენახულია, თუმცა ბანერისა და გამოკითხვების ველებს სჭირდება განახლებული firestore.rules Firebase Console-ში.',
+                        );
+                      }
                     } catch (err) {
-                      onError(err instanceof Error ? err.message : 'Error saving settings');
+                      onError(formatAdminError(err, 'Error saving settings'));
                     } finally {
                       setSavingSettings(false);
                     }
                   }}
                   className="space-y-6"
                 >
+                  {settingsRulesWarning && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+                      <p className="leading-relaxed">
+                        ცოცხალი ბაზის (<strong>prismatic-setup-zlxdt</strong>) Firestore წესები ჯერ არ არის განახლებული უახლესი ველებისთვის (ბანერი / გამოკითხვები / ჩვენს შესახებ). ძირითადი პარამეტრები შენახულია; სრული შენახვისთვის გამოაქვეყნეთ პროექტის{' '}
+                        <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code> ფაილი Firebase Console-ში.
+                      </p>
+                      <a
+                        href={PRISMATIC_RULES_CONSOLE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-[#8B1E24] hover:bg-[#70161B] text-white shrink-0"
+                      >
+                        <span>Firebase Rules-ის გახსნა</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  )}
+
                   {/* Top Announcement Strip Banner */}
                   <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -4341,10 +4454,24 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           onClick={async () => {
                             setSavingSettings(true);
                             try {
-                              await adminSaveSchoolSettings(settingsDraft);
-                              onSuccess('განცხადების ბანერი შენახულია');
+                              const result = await adminSaveSchoolSettings(settingsDraft);
+                              if (
+                                result.scope === 'full' ||
+                                result.scope === 'banner_and_polls' ||
+                                result.scope === 'banner_core'
+                              ) {
+                                setSettingsRulesWarning(
+                                  result.scope === 'full' ? null : result.scope,
+                                );
+                                onSuccess('განცხადების ბანერი შენახულია');
+                              } else {
+                                setSettingsRulesWarning(result.scope);
+                                onError(
+                                  'განცხადების ბანერის შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                                );
+                              }
                             } catch (err) {
-                              onError(err instanceof Error ? err.message : 'Error saving banner');
+                              onError(formatAdminError(err, 'Error saving banner'));
                             } finally {
                               setSavingSettings(false);
                             }

@@ -14,6 +14,6 @@ export const DIRTY_DOZEN_CASES = [
   { id: 8, name: 'ID Poisoning (invalid characters or >128 length)', expected: 'PERMISSION_DENIED' },
   { id: 9, name: 'Resource Exhaustion (message > 1500 chars)', expected: 'PERMISSION_DENIED' },
   { id: 10, name: 'Unpublished Draft Scraping (isPublished: false)', expected: 'PERMISSION_DENIED' },
-  { id: 11, name: 'Public Mutation of Library Catalog', expected: 'PERMISSION_DENIED' },
-  { id: 12, name: 'Registration Consent Bypass (consent: false)', expected: 'PERMISSION_DENIED' },
+  { id: 11, name: 'Public Account Directory Enumeration on studentPortalAccounts', expected: 'PERMISSION_DENIED' },
+  { id: 12, name: 'Password Reset Hijack without cryptographic preimage proof', expected: 'PERMISSION_DENIED' },
 ] as const;

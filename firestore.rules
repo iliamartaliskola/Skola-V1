@@ -468,6 +468,94 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidStudentPortalAccount(data) {
+      return data.keys().hasAll([
+          'username', 'displayName', 'passwordSalt', 'passwordVerifier',
+          'mustChangePassword', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'username', 'displayName', 'groupName', 'passwordSalt', 'passwordVerifier',
+          'lastProof', 'mustChangePassword', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 60 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptionalString(data, 'groupName', 60) &&
+        data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 &&
+        data.passwordVerifier is string && data.passwordVerifier.size() == 64 &&
+        data.passwordVerifier.matches('^[a-f0-9]{64}$') &&
+        isOptionalString(data, 'lastProof', 64) &&
+        data.mustChangePassword is bool &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentAssignment(data) {
+      return data.keys().hasAll([
+          'title', 'assignmentType', 'targetScope', 'targetKeys',
+          'authorName', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'message', 'assignmentType', 'targetScope',
+          'targetGroup', 'targetStudentId', 'targetStudentName', 'targetKeys',
+          'dueDate', 'driveFileId', 'driveFileName', 'driveMimeType', 'driveWebViewLink',
+          'authorName', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        isOptionalString(data, 'message', 8000) &&
+        data.assignmentType in ['document', 'presentation', 'homework', 'message'] &&
+        data.targetScope in ['all', 'group', 'individual'] &&
+        isOptionalString(data, 'targetGroup', 60) &&
+        isOptionalString(data, 'targetStudentId', 128) &&
+        isOptionalString(data, 'targetStudentName', 120) &&
+        data.targetKeys is list && data.targetKeys.size() >= 1 && data.targetKeys.size() <= 35 &&
+        data.targetKeys[0] is string && data.targetKeys[0].size() >= 1 && data.targetKeys[0].size() <= 160 &&
+        (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 20 && (data.dueDate == '' || data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        isOptionalString(data, 'driveFileId', 160) &&
+        isOptionalString(data, 'driveFileName', 200) &&
+        isOptionalString(data, 'driveMimeType', 160) &&
+        isOptionalString(data, 'driveWebViewLink', 500) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentAssignmentConfirmation(data) {
+      return data.keys().hasAll([
+          'assignmentId', 'accountId', 'studentUsername', 'studentDisplayName',
+          'status', 'confirmedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'assignmentId', 'accountId', 'studentUsername', 'studentDisplayName',
+          'groupName', 'status', 'studentNote', 'confirmedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.assignmentId) &&
+        isValidId(data.accountId) &&
+        data.studentUsername is string && data.studentUsername.size() >= 2 && data.studentUsername.size() <= 60 &&
+        data.studentDisplayName is string && data.studentDisplayName.size() >= 1 && data.studentDisplayName.size() <= 120 &&
+        isOptionalString(data, 'groupName', 60) &&
+        data.status in ['acknowledged', 'completed'] &&
+        isOptionalString(data, 'studentNote', 500) &&
+        data.confirmedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentResetRequest(data) {
+      return data.keys().hasAll([
+          'accountId', 'username', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'accountId', 'username', 'note', 'status', 'createdAt', 'resolvedAt'
+        ]) &&
+        isValidId(data.accountId) &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 60 &&
+        isOptionalString(data, 'note', 300) &&
+        data.status in ['pending', 'resolved'] &&
+        data.createdAt is timestamp &&
+        (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
     // --- Collection Rules ---
 
     // 0. School Settings (Public Single-Doc Get, Admin Write)
@@ -770,6 +858,105 @@ service cloud.firestore {
           'eventDate', 'timeLabel', 'noteType', 'category', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(noteId) && isAdmin();
+    }
+
+    // 13. Student Portal Accounts (Deterministic Get by hashed username, Self-service Proof Password Change, Admin Manage)
+    match /studentPortalAccounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(accountId) && isAdmin() &&
+        isValidStudentPortalAccount(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId) &&
+        isValidStudentPortalAccount(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().username == existing().username &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'groupName', 'passwordSalt', 'passwordVerifier',
+              'lastProof', 'mustChangePassword', 'isActive', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().isActive == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'passwordSalt', 'passwordVerifier', 'lastProof', 'mustChangePassword', 'updatedAt'
+            ]) &&
+            incoming().mustChangePassword == false &&
+            incoming().lastProof is string &&
+            incoming().lastProof.size() == 64 &&
+            hashing.sha256(incoming().lastProof).toHexString().lower() == existing().passwordVerifier &&
+            incoming().passwordVerifier != existing().passwordVerifier
+          )
+        );
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    // 14. Student Assignments & Group Materials (Published Read, Admin Write)
+    match /studentAssignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(assignmentId) && isAdmin() &&
+        isValidStudentAssignment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(assignmentId) && isAdmin() &&
+        isValidStudentAssignment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'message', 'assignmentType', 'targetScope',
+          'targetGroup', 'targetStudentId', 'targetStudentName', 'targetKeys',
+          'dueDate', 'driveFileId', 'driveFileName', 'driveMimeType', 'driveWebViewLink',
+          'authorName', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(assignmentId) && isAdmin();
+    }
+
+    // 15. Student Assignment Confirmations (Deterministic ID Get, Student Receipt Create/Update with Relational Check, Admin List)
+    match /studentAssignmentConfirmations/{confirmationId} {
+      allow get: if isValidId(confirmationId);
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(confirmationId) &&
+        isValidStudentAssignmentConfirmation(incoming()) &&
+        confirmationId == (incoming().assignmentId + '__' + incoming().accountId) &&
+        incoming().confirmedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/studentAssignments/$(incoming().assignmentId)) &&
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId));
+      allow update: if isValidId(confirmationId) &&
+        isValidStudentAssignmentConfirmation(incoming()) &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().accountId == existing().accountId &&
+        incoming().studentUsername == existing().studentUsername &&
+        incoming().confirmedAt == existing().confirmedAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentDisplayName', 'groupName', 'status', 'studentNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(confirmationId) && isAdmin();
+    }
+
+    // 16. Student Password Reset Requests (Student Create with Account Check, Admin Manage)
+    match /studentResetRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(requestId) &&
+        isValidStudentResetRequest(incoming()) &&
+        incoming().status == 'pending' &&
+        !('resolvedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId));
+      allow update: if isValidId(requestId) && isAdmin() &&
+        isValidStudentResetRequest(incoming()) &&
+        incoming().accountId == existing().accountId &&
+        incoming().username == existing().username &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
     }
   }
 }

@@ -307,4 +307,5 @@ export const es: TranslationDict = {
   calendarSelectedDayEmpty: 'No hay eventos registrados para esta fecha.',
   calendarMonthItemsTitle: 'Actividades y fechas de este mes',
   calendarTodayBtn: 'Hoy',
+  footerStudentPortalBtn: 'Portal del Alumno',
 };

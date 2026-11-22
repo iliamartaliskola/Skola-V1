@@ -347,6 +347,83 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["registrationOpen", "updatedAt"]
+    },
+    "StudentPortalAccount": {
+      "title": "StudentPortalAccount",
+      "description": "School-issued username/password credential and class group assignment for the Student Portal (strictly isolated from parent/contact PII)",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 60 },
+        "passwordSalt": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "passwordVerifier": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "lastProof": { "type": "string", "maxLength": 64 },
+        "mustChangePassword": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "displayName", "passwordSalt", "passwordVerifier", "mustChangePassword", "isActive", "createdAt", "updatedAt"]
+    },
+    "StudentAssignment": {
+      "title": "StudentAssignment",
+      "description": "Teacher-published document, presentation, homework task, or message addressed to all students, a group, or an individual student",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 8000 },
+        "assignmentType": { "type": "string", "enum": ["document", "presentation", "homework", "message"] },
+        "targetScope": { "type": "string", "enum": ["all", "group", "individual"] },
+        "targetGroup": { "type": "string", "maxLength": 60 },
+        "targetStudentId": { "type": "string", "maxLength": 128 },
+        "targetStudentName": { "type": "string", "maxLength": 120 },
+        "targetKeys": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 160 }
+        },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "driveFileId": { "type": "string", "maxLength": 160 },
+        "driveFileName": { "type": "string", "maxLength": 200 },
+        "driveMimeType": { "type": "string", "maxLength": 160 },
+        "driveWebViewLink": { "type": "string", "maxLength": 500 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "assignmentType", "targetScope", "targetKeys", "authorName", "isPublished", "createdAt", "updatedAt"]
+    },
+    "StudentAssignmentConfirmation": {
+      "title": "StudentAssignmentConfirmation",
+      "description": "Student receipt and completion confirmation recorded at the bottom of an assignment or document",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUsername": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "studentDisplayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["acknowledged", "completed"] },
+        "studentNote": { "type": "string", "maxLength": 500 },
+        "confirmedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "accountId", "studentUsername", "studentDisplayName", "status", "confirmedAt", "updatedAt"]
+    },
+    "StudentResetRequest": {
+      "title": "StudentResetRequest",
+      "description": "Request submitted by a student who forgot their portal password so an administrator can issue a new temporary password",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "username", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -409,6 +486,22 @@
     "/calendarNotes/{noteId}": {
       "schema": { "$ref": "#/entities/CalendarNote" },
       "description": "One-time calendar meetings, short notices, and custom holidays"
+    },
+    "/studentPortalAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/StudentPortalAccount" },
+      "description": "Student portal credentials and group memberships keyed by deterministic username hash"
+    },
+    "/studentAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/StudentAssignment" },
+      "description": "Teacher-published assignments, documents, presentations, and messages for students/groups"
+    },
+    "/studentAssignmentConfirmations/{confirmationId}": {
+      "schema": { "$ref": "#/entities/StudentAssignmentConfirmation" },
+      "description": "Per-student receipt and completion confirmations for each assignment"
+    },
+    "/studentResetRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/StudentResetRequest" },
+      "description": "Password reset requests submitted by students for administrator action"
     }
   }
 }

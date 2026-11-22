@@ -305,6 +305,7 @@ export const ka = {
   calendarSelectedDayEmpty: 'ამ დღეს დამატებული ღონისძიება არ არის.',
   calendarMonthItemsTitle: 'ამ თვის ღონისძიებები და თარიღები',
   calendarTodayBtn: 'დღეს',
+  footerStudentPortalBtn: 'მოსწავლის გვერდი',
 };
 
 export type TranslationDict = typeof ka;

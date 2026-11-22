@@ -27,6 +27,7 @@ import { PollsSection } from './components/PollsSection';
 import { ProgramSection } from './components/ProgramSection';
 import { ProjectReaderModal } from './components/ProjectReaderModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { StudentPortalPage } from './components/StudentPortalPage';
 import {
   INITIAL_BLOG_POSTS,
   INITIAL_BOOKS,
@@ -764,6 +765,10 @@ function SchoolPlatform() {
       openPageView('gallery');
       return true;
     }
+    if (clean === '/moswavle' || clean === '/student') {
+      openPageView('student');
+      return true;
+    }
     return false;
   };
 
@@ -846,6 +851,13 @@ function SchoolPlatform() {
             onOpenFullGallery={() => openPageView('gallery')}
             onNavigateToSection={scrollToSection}
             onBackHome={() => openPageView('home')}
+          />
+        </main>
+      ) : pageView === 'student' ? (
+        <main className="flex-1 flex flex-col">
+          <StudentPortalPage
+            onBackHome={() => openPageView('home')}
+            onShowToast={pushToast}
           />
         </main>
       ) : (
@@ -933,6 +945,7 @@ function SchoolPlatform() {
         onOpenProjects={() => openPageView('projects')}
         onOpenLibrary={() => openPageView('library')}
         onOpenBlog={() => openPageView('blog')}
+        onOpenStudentPortal={() => openPageView('student')}
       />
 
       <BlogReaderModal

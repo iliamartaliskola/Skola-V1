@@ -146,6 +146,20 @@ const PAGE_SUBTITLES: Record<
       description: 'Ilia Martali eskolako ekitaldien eta klaseen argazki albumak.',
     },
   },
+  student: {
+    ka: {
+      title: 'მოსწავლის პორტალი',
+      description: 'წმ. ილია მართლის სკოლის მოსწავლეთა სასწავლო სივრცე, დავალებები და პრეზენტაციები.',
+    },
+    es: {
+      title: 'Portal del Alumno',
+      description: 'Espacio de estudio, tareas y presentaciones para alumnos de la Escuela Ilia Martali.',
+    },
+    eu: {
+      title: 'Ikaslearen Ataria',
+      description: 'Ilia Martali eskolako ikasleen ikasketa-gunea, zereginak eta aurkezpenak.',
+    },
+  },
 };
 
 function resolveAbsoluteImageUrl(rawUrl: string | undefined, origin: string): string {
@@ -204,7 +218,9 @@ export function syncDocumentSeo(params: {
               ? routePaths.projects()
               : pageView === 'blog'
                 ? routePaths.blog()
-                : routePaths.gallery()
+                : pageView === 'student'
+                  ? routePaths.studentPortal()
+                  : routePaths.gallery()
   }`;
 
   if (selectedPost) {
@@ -336,7 +352,7 @@ export function syncDocumentSeo(params: {
   document.title = pageTitle;
 
   upsertMeta('name', 'description', pageDesc);
-  upsertMeta('name', 'robots', adminOpen ? 'noindex, nofollow' : 'index, follow');
+  upsertMeta('name', 'robots', adminOpen || pageView === 'student' ? 'noindex, nofollow' : 'index, follow');
 
   upsertMeta('property', 'og:type', ogType);
   upsertMeta('property', 'og:url', canonicalUrl);

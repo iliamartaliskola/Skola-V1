@@ -1,4 +1,5 @@
 import React from 'react';
+import { GraduationCap } from 'lucide-react';
 import { IMAGES } from '../data/initialContent';
 import { TRANSLATIONS } from '../locales';
 import { Language, SchoolSettings } from '../types';
@@ -13,6 +14,7 @@ interface FooterProps {
   onOpenProjects?: () => void;
   onOpenLibrary?: () => void;
   onOpenBlog?: () => void;
+  onOpenStudentPortal?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -23,6 +25,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenProjects,
   onOpenLibrary,
   onOpenBlog,
+  onOpenStudentPortal,
 }) => {
   const t = TRANSLATIONS[lang];
   const facebookUrl = settings.facebookUrl || 'https://www.facebook.com/ilia.martali.skola';
@@ -55,7 +58,7 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs font-medium text-[#57534E]">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5 text-xs font-medium text-[#57534E]">
             <a
               href="/#school-program"
               onClick={(e) => handleLinkClick(e, () => onNavigate('school-program'))}
@@ -123,6 +126,16 @@ export const Footer: React.FC<FooterProps> = ({
             >
               YouTube
             </a>
+            {onOpenStudentPortal && (
+              <a
+                href={routePaths.studentPortal()}
+                onClick={(e) => handleLinkClick(e, onOpenStudentPortal)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white font-semibold transition-colors shadow-xs"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>{t.footerStudentPortalBtn}</span>
+              </a>
+            )}
             <PWAInstallButton lang={lang} variant="compact" />
           </div>
         </div>

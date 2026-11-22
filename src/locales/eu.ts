@@ -307,4 +307,5 @@ export const eu: TranslationDict = {
   calendarSelectedDayEmpty: 'Ez dago ekitaldirik egun honetan.',
   calendarMonthItemsTitle: 'Hilabete honetako ekitaldiak eta datak',
   calendarTodayBtn: 'Gaur',
+  footerStudentPortalBtn: 'Ikaslearen Ataria',
 };

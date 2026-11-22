@@ -326,12 +326,25 @@ export interface ToastNotice {
   message: string;
 }
 
-export type ChancelleryModule = 'documents' | 'correspondence' | 'inventory' | 'notes';
+export type ChancelleryModule =
+  | 'documents'
+  | 'correspondence'
+  | 'inventory'
+  | 'notes'
+  | 'finance';
 
 export type CorrespondenceDirection = 'incoming' | 'outgoing';
 export type CorrespondenceStatus = 'received' | 'sent' | 'pending' | 'archived';
 export type InventoryCondition = 'new' | 'good' | 'repair' | 'writeoff';
 export type NoteStatus = 'active' | 'important' | 'done';
+export type FinanceEntryType = 'income' | 'expense';
+export type FinancePaymentMethod = 'cash' | 'bank' | 'card';
+export type FinanceCurrency = 'EUR' | 'GEL' | 'USD';
+export type ChancelleryStudentStatus = 'active' | 'paused' | 'graduated';
+export type ChancelleryTemplateType =
+  | 'enrollment_certificate'
+  | 'excursion_consent'
+  | 'council_minutes';
 
 export interface ChancelleryAttachment {
   fileId: string;
@@ -361,7 +374,41 @@ export interface ChancelleryEntry {
   location?: string;
   // Note fields
   noteStatus?: NoteStatus;
+  // Finance fields
+  financeType?: FinanceEntryType;
+  amount?: number;
+  currency?: FinanceCurrency;
+  paymentMethod?: FinancePaymentMethod;
   // Linked Google Drive file
+  attachment?: ChancelleryAttachment;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeacherStudentNote {
+  id: string;
+  date: string; // YYYY-MM-DD
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChancelleryStudentRecord {
+  id: string;
+  sourceRegistrationId?: string;
+  studentName: string;
+  age: number;
+  georgianLevel: 'beginner' | 'intermediate' | 'fluent';
+  groupName?: string;
+  portalAccountId?: string;
+  portalUsername?: string;
+  parentName: string;
+  phone: string;
+  email: string;
+  enrolledDate: string; // YYYY-MM-DD
+  status: ChancelleryStudentStatus;
+  generalNotes?: string;
+  teacherNotes: TeacherStudentNote[];
   attachment?: ChancelleryAttachment;
   createdAt: string;
   updatedAt: string;
@@ -371,6 +418,7 @@ export interface ChancelleryRegistryFile {
   version: number;
   updatedAt: string;
   entries: ChancelleryEntry[];
+  students?: ChancelleryStudentRecord[];
 }
 
 export interface DriveWorkspaceFile {
@@ -390,5 +438,69 @@ export interface ChancelleryFolderMap {
   correspondenceId: string;
   inventoryId: string;
   notesId: string;
+  financeId: string;
+  studentsId: string;
+  portalId: string;
 }
 
+export type StudentAssignmentType = 'document' | 'presentation' | 'homework' | 'message';
+export type StudentAssignmentTargetScope = 'all' | 'group' | 'individual';
+export type StudentAssignmentConfirmationStatus = 'acknowledged' | 'completed';
+
+export interface StudentPortalAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  groupName?: string;
+  passwordSalt: string;
+  passwordVerifier: string;
+  lastProof?: string;
+  mustChangePassword: boolean;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentAssignment {
+  id: string;
+  title: string;
+  message?: string;
+  assignmentType: StudentAssignmentType;
+  targetScope: StudentAssignmentTargetScope;
+  targetGroup?: string;
+  targetStudentId?: string;
+  targetStudentName?: string;
+  targetKeys: string[];
+  dueDate?: string;
+  driveFileId?: string;
+  driveFileName?: string;
+  driveMimeType?: string;
+  driveWebViewLink?: string;
+  authorName: string;
+  isPublished: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentAssignmentConfirmation {
+  id: string;
+  assignmentId: string;
+  accountId: string;
+  studentUsername: string;
+  studentDisplayName: string;
+  groupName?: string;
+  status: StudentAssignmentConfirmationStatus;
+  studentNote?: string;
+  confirmedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentResetRequest {
+  id: string;
+  accountId: string;
+  username: string;
+  note?: string;
+  status: 'pending' | 'resolved';
+  createdAt?: unknown;
+  resolvedAt?: unknown;
+}

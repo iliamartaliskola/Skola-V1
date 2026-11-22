@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
+import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import {
   Archive,
   ArrowLeft,
   Boxes,
   Briefcase,
+  FilePlus2,
   FileText,
+  GraduationCap,
   LogOut,
   Mail,
   PanelLeftClose,
@@ -13,10 +16,12 @@ import {
   Settings,
   ShieldCheck,
   StickyNote,
+  Users,
+  Wallet,
 } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import { ADMIN_BOOTSTRAP_EMAIL, auth, db, googleProvider } from '../firebase';
 import { TRANSLATIONS } from '../locales';
-import { Language } from '../types';
+import { Language, StudentRegistration } from '../types';
 import { ChancelleryTab, ChancelleryWorkspace } from './ChancelleryWorkspace';
 
 interface KancelariaPageProps {
@@ -45,7 +50,11 @@ const KANCELARIA_NAV_COPY: Record<
     tabDocuments: string;
     tabCorrespondence: string;
     tabInventory: string;
+    tabFinance: string;
+    tabStudents: string;
+    tabPortal: string;
     tabNotes: string;
+    tabTemplates: string;
     tabFiles: string;
   }
 > = {
@@ -56,13 +65,17 @@ const KANCELARIA_NAV_COPY: Record<
     collapseMenu: 'მენიუს შეკეცვა',
     expandMenu: 'მენიუს გაშლა',
     groupWorkflow: 'საქმისწარმოება',
-    groupArchive: 'ფაილური არქივი',
+    groupArchive: 'შაბლონები და არქივი',
     adminPanelBtn: 'სამართავი პანელი',
     backToSiteBtn: 'საიტზე დაბრუნება',
     tabDocuments: 'შიდა დოკუმენტები',
     tabCorrespondence: 'წერილები (შემოსული / გასული)',
     tabInventory: 'ინვენტარიზაცია',
+    tabFinance: 'ფინანსური ჟურნალი',
+    tabStudents: 'მოსწავლეები და ჩანაწერები',
+    tabPortal: 'მოსწავლის პორტალი · დავალებები',
     tabNotes: 'ჩანაწერები და ოქმები',
+    tabTemplates: 'დოკუმენტების შაბლონები',
     tabFiles: 'Drive ფაილების არქივი',
   },
   es: {
@@ -72,13 +85,17 @@ const KANCELARIA_NAV_COPY: Record<
     collapseMenu: 'Contraer menú',
     expandMenu: 'Expandir menú',
     groupWorkflow: 'Gestión interna',
-    groupArchive: 'Archivo de archivos',
+    groupArchive: 'Plantillas y archivo',
     adminPanelBtn: 'Panel de gestión',
     backToSiteBtn: 'Volver al sitio',
     tabDocuments: 'Documentos internos',
     tabCorrespondence: 'Correspondencia',
     tabInventory: 'Inventario',
+    tabFinance: 'Libro financiero',
+    tabStudents: 'Alumnado y notas',
+    tabPortal: 'Portal del Alumno y Tareas',
     tabNotes: 'Notas y actas',
+    tabTemplates: 'Plantillas (1 clic)',
     tabFiles: 'Archivos en Drive',
   },
   eu: {
@@ -88,13 +105,17 @@ const KANCELARIA_NAV_COPY: Record<
     collapseMenu: 'Menua tolestu',
     expandMenu: 'Menua zabaldu',
     groupWorkflow: 'Barne kudeaketa',
-    groupArchive: 'Fitxategi artxiboa',
+    groupArchive: 'Txantiloiak eta artxiboa',
     adminPanelBtn: 'Kudeaketa panela',
     backToSiteBtn: 'Webgunera itzuli',
     tabDocuments: 'Barne dokumentuak',
     tabCorrespondence: 'Gutunak (Sarrera / Irteera)',
     tabInventory: 'Inbentarioa',
+    tabFinance: 'Finantza erregistroa',
+    tabStudents: 'Ikasleak eta oharrak',
+    tabPortal: 'Ikaslearen Ataria eta Lanak',
     tabNotes: 'Oharrak eta aktak',
+    tabTemplates: 'Txantiloiak (klik 1)',
     tabFiles: 'Drive fitxategiak',
   },
 };
@@ -116,9 +137,14 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
     documents: 0,
     correspondence: 0,
     inventory: 0,
+    finance: 0,
+    students: 0,
+    portal: 0,
     notes: 0,
+    templates: 3,
     files: 0,
   });
+  const [registrations, setRegistrations] = useState<StudentRegistration[]>([]);
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -139,6 +165,31 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
       document.body.style.overflow = prevBodyOverflow;
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      !isAuthorizedAdmin ||
+      !user?.emailVerified ||
+      user?.email !== ADMIN_BOOTSTRAP_EMAIL
+    ) {
+      setRegistrations([]);
+      return;
+    }
+    const q = query(collection(db, 'studentRegistrations'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        setRegistrations(
+          snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as StudentRegistration),
+        );
+      },
+      () => {
+        // Silently ignore if secondary admin doesn't have list rights
+      },
+    );
+    return () => unsub();
+  }, [isOpen, isAuthorizedAdmin, user?.email, user?.emailVerified]);
 
   if (!isOpen) return null;
 
@@ -204,6 +255,24 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
           count: counts.inventory,
         },
         {
+          key: 'finance',
+          label: copy.tabFinance,
+          icon: Wallet,
+          count: counts.finance,
+        },
+        {
+          key: 'students',
+          label: copy.tabStudents,
+          icon: Users,
+          count: counts.students,
+        },
+        {
+          key: 'portal',
+          label: copy.tabPortal,
+          icon: GraduationCap,
+          count: counts.portal,
+        },
+        {
           key: 'notes',
           label: copy.tabNotes,
           icon: StickyNote,
@@ -215,6 +284,12 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
       id: 'archive',
       title: copy.groupArchive,
       items: [
+        {
+          key: 'templates',
+          label: copy.tabTemplates,
+          icon: FilePlus2,
+          count: counts.templates,
+        },
         {
           key: 'files',
           label: copy.tabFiles,
@@ -491,6 +566,8 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
                 hideInlineTabs
+                adminEmail={user?.email || undefined}
+                studentRegistrations={registrations}
                 onCountsChange={setCounts}
                 onSuccess={onSuccess}
                 onError={onError}

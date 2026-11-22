@@ -1,4 +1,4 @@
-export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'projects' | 'gallery';
+export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'projects' | 'gallery' | 'student';
 
 export interface ParsedRoute {
   isAdmin: boolean;
@@ -47,6 +47,7 @@ export const routePaths = {
   blogPost: (id: string) => `/blog/${encodeURIComponent(id)}`,
   gallery: () => '/gallery',
   galleryItem: (id: string) => `/gallery/${encodeURIComponent(id)}`,
+  studentPortal: () => '/moswavle',
 };
 
 export function getPageViewPath(pageView: PageView, sectionId?: string): string {
@@ -63,6 +64,8 @@ export function getPageViewPath(pageView: PageView, sectionId?: string): string 
       return routePaths.blog();
     case 'gallery':
       return routePaths.gallery();
+    case 'student':
+      return routePaths.studentPortal();
     default:
       return routePaths.home(sectionId);
   }
@@ -129,6 +132,8 @@ export function parseCurrentRoute(): ParsedRoute {
     } else if (first === 'gallery') {
       pageView = 'gallery';
       if (second) galleryId = second;
+    } else if (first === 'moswavle' || first === 'student') {
+      pageView = 'student';
     } else if (first === 'materials') {
       pageView = 'materials';
       if (second) materialId = second;
@@ -154,6 +159,8 @@ export function parseCurrentRoute(): ParsedRoute {
       pageView = 'projects';
     } else if (hash === '#gallery') {
       pageView = 'gallery';
+    } else if (hash === '#moswavle' || hash === '#student') {
+      pageView = 'student';
     }
   }
 

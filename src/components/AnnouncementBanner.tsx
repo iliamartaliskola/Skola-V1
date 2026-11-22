@@ -23,13 +23,18 @@ export const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
     'announcementText',
     lang,
   ).trim();
+  const rawField = (settings.announcementUrl || '').trim();
+  const pipeIdx = rawField.indexOf('|');
+  const parsedPipeLabel = pipeIdx !== -1 ? rawField.slice(0, pipeIdx).trim() : '';
+  const rawUrl = pipeIdx !== -1 ? rawField.slice(pipeIdx + 1).trim() : rawField;
   const linkLabel =
     pickLocalized(
       settings as unknown as Record<string, unknown>,
       'announcementLinkLabel',
       lang,
-    ).trim() || t.announcementDefaultLink;
-  const rawUrl = (settings.announcementUrl || '').trim();
+    ).trim() ||
+    parsedPipeLabel ||
+    t.announcementDefaultLink;
   const normalizedUrl = rawUrl
     ? rawUrl.startsWith('/') || rawUrl.startsWith('#')
       ? rawUrl

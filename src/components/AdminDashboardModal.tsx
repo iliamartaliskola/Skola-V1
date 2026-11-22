@@ -4315,86 +4315,120 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </div>
                       </div>
 
-                      <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(settingsDraft.announcementEnabled)}
-                          onChange={(e) =>
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              announcementEnabled: e.target.checked,
-                            }))
-                          }
-                          className="w-4 h-4 accent-[#8B1E24]"
-                        />
-                        <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
-                          {settingsDraft.announcementEnabled
-                            ? 'ბანერი ჩართულია'
-                            : 'ბანერი გამორთულია'}
-                        </span>
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
-                      <div className="md:col-span-6 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-medium text-[#57534E]">
-                            განცხადების ტექსტი ({LANG_LABEL[editLang]})
-                          </label>
-                          <LangDots
-                            values={getSettingLocMap('announcementText')}
-                            activeLang={editLang}
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(settingsDraft.announcementEnabled)}
+                            onChange={(e) =>
+                              setSettingsDraft((prev) => ({
+                                ...prev,
+                                announcementEnabled: e.target.checked,
+                              }))
+                            }
+                            className="w-4 h-4 accent-[#8B1E24]"
                           />
-                        </div>
-                        <input
-                          type="text"
-                          maxLength={MAX_LENGTHS.announcementText}
-                          placeholder="მაგ: იხილეთ სკოლის საგანგებო განაცხადი"
-                          value={getSettingLoc('announcementText')}
-                          onChange={(e) => setSettingLoc('announcementText', e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
-                        />
-                      </div>
-
-                      <div className="md:col-span-3 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-medium text-[#57534E]">
-                            ბმულის წარწერა ({editLang.toUpperCase()})
-                          </label>
-                          <LangDots
-                            values={getSettingLocMap('announcementLinkLabel')}
-                            activeLang={editLang}
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          maxLength={MAX_LENGTHS.announcementLinkLabel}
-                          placeholder={t.announcementDefaultLink}
-                          value={getSettingLoc('announcementLinkLabel')}
-                          onChange={(e) => setSettingLoc('announcementLinkLabel', e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
-                        />
-                      </div>
-
-                      <div className="md:col-span-3 space-y-1.5">
-                        <label className="block text-xs font-medium text-[#57534E]">
-                          ბმული (URL ან /about, /blog)
+                          <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                            {settingsDraft.announcementEnabled
+                              ? 'ბანერი ჩართულია'
+                              : 'ბანერი გამორთულია'}
+                          </span>
                         </label>
-                        <input
-                          type="text"
-                          maxLength={300}
-                          placeholder="/blog ან https://..."
-                          value={settingsDraft.announcementUrl || ''}
-                          onChange={(e) =>
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              announcementUrl: e.target.value,
-                            }))
-                          }
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
-                        />
+
+                        <button
+                          type="button"
+                          disabled={savingSettings}
+                          onClick={async () => {
+                            setSavingSettings(true);
+                            try {
+                              await adminSaveSchoolSettings(settingsDraft);
+                              onSuccess('განცხადების ბანერი შენახულია');
+                            } catch (err) {
+                              onError(err instanceof Error ? err.message : 'Error saving banner');
+                            } finally {
+                              setSavingSettings(false);
+                            }
+                          }}
+                          className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {savingSettings ? t.loadingText : t.saveChangesBtn}
+                        </button>
                       </div>
                     </div>
+
+                    {(() => {
+                      const rawLabel = getSettingLoc('announcementLinkLabel');
+                      const rawUrl = settingsDraft.announcementUrl || '';
+                      const combinedLinkValue = rawLabel ? `${rawLabel}|${rawUrl}` : rawUrl;
+
+                      const handleCombinedLinkChange = (raw: string) => {
+                        const suffix = editLang === 'ka' ? 'Ka' : editLang === 'es' ? 'Es' : 'Eu';
+                        const labelKey = `announcementLinkLabel${suffix}` as keyof SchoolSettings;
+                        const pipeIdx = raw.indexOf('|');
+                        if (pipeIdx !== -1) {
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            [labelKey]: raw.slice(0, pipeIdx),
+                            announcementUrl: raw.slice(pipeIdx + 1),
+                          }));
+                        } else {
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            [labelKey]: '',
+                            announcementUrl: raw,
+                          }));
+                        }
+                      };
+
+                      return (
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                          <div className="md:col-span-7 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-medium text-[#57534E]">
+                                განცხადების ტექსტი ({LANG_LABEL[editLang]})
+                              </label>
+                              <LangDots
+                                values={getSettingLocMap('announcementText')}
+                                activeLang={editLang}
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={MAX_LENGTHS.announcementText}
+                              placeholder="მაგ: იხილეთ სკოლის საგანგებო განაცხადი"
+                              value={getSettingLoc('announcementText')}
+                              onChange={(e) => setSettingLoc('announcementText', e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                            />
+                          </div>
+
+                          <div className="md:col-span-5 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-medium text-[#57534E]">
+                                ბმული (URL ან /blog, /about)
+                              </label>
+                              <span className="text-[11px] text-[#78716C]">
+                                წარწერა | ბმული (არასავალდ.)
+                              </span>
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={300}
+                              placeholder="/blog ან https://... (ან: დეტალები | /blog)"
+                              value={combinedLinkValue}
+                              onChange={(e) => handleCombinedLinkChange(e.target.value)}
+                              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:outline-none focus:border-[#8B1E24]"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {settingsDraft.announcementEnabled && !getSettingLoc('announcementText').trim() && (
+                      <p className="text-xs text-[#8B1E24] bg-red-50/70 border border-red-200 rounded-lg px-3.5 py-2">
+                        შეიყვანეთ განცხადების ტექსტი, რათა ბანერი გამოჩნდეს საიტის თავზე.
+                      </p>
+                    )}
 
                     {getSettingLoc('announcementText').trim() && (
                       <div className="rounded-lg bg-[#8B1E24] text-white px-4 py-2 text-xs flex flex-wrap items-center gap-2">

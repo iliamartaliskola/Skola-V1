@@ -183,9 +183,39 @@ export async function adminSaveSchoolSettings(
   }
 }
 
+export async function adminPatchSchoolSettings(
+  patch: Partial<Pick<SchoolSettings, 'pollsEnabled' | 'announcementEnabled' | 'registrationOpen'>>,
+  fullFallback: SchoolSettings,
+): Promise<void> {
+  const path = 'settings/school';
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.pollsEnabled === 'boolean') {
+    payload.pollsEnabled = patch.pollsEnabled;
+  }
+  if (typeof patch.announcementEnabled === 'boolean') {
+    payload.announcementEnabled = patch.announcementEnabled;
+  }
+  if (typeof patch.registrationOpen === 'boolean') {
+    payload.registrationOpen = patch.registrationOpen;
+  }
+
+  try {
+    await updateDoc(doc(db, 'settings', 'school'), payload);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'not-found') {
+      await adminSaveSchoolSettings({ ...fullFallback, ...patch });
+      return;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function checkIsAdminUser(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {
   if (!emailVerified) return false;
-  if (email === ADMIN_BOOTSTRAP_EMAIL) return true;
+  if (email?.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL) return true;
   try {
     const adminSnap = await getDoc(doc(db, 'admins', uid));
     return adminSnap.exists();

@@ -22,26 +22,44 @@ export function isFirestorePermissionError(err: unknown): boolean {
 }
 
 export function formatFirestoreUiError(err: unknown, fallback: string): string {
-  if (isFirestorePermissionError(err)) {
-    return 'Firestore-ში წვდომა შეზღუდულია — გთხოვთ გადაამოწმოთ ადმინისტრატორის ანგარიში ან გამოაქვეყნოთ განახლებული firestore.rules Firebase Console-ში.';
-  }
-
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-  if (!raw) return fallback;
+  let parsedInfo: {
+    error?: string;
+    path?: string | null;
+    authInfo?: { email?: string | null; emailVerified?: boolean | null };
+  } | null = null;
 
   if (raw.trim().startsWith('{')) {
     try {
-      const parsed = JSON.parse(raw) as { error?: string };
-      if (parsed.error) {
-        if (parsed.error.includes('Missing or insufficient permissions')) {
-          return 'Firestore-ში წვდომა შეზღუდულია — გთხოვთ გადაამოწმოთ ადმინისტრატორის ანგარიში ან გამოაქვეყნოთ განახლებული firestore.rules Firebase Console-ში.';
-        }
-        return parsed.error;
-      }
+      parsedInfo = JSON.parse(raw) as {
+        error?: string;
+        path?: string | null;
+        authInfo?: { email?: string | null; emailVerified?: boolean | null };
+      };
     } catch {
-      // Ignore JSON parse fallback
+      parsedInfo = null;
     }
   }
+
+  if (isFirestorePermissionError(err)) {
+    const email = parsedInfo?.authInfo?.email;
+    const emailVerified = parsedInfo?.authInfo?.emailVerified;
+    const path = parsedInfo?.path;
+
+    if (email && emailVerified === false) {
+      return `ანგარიშს (${email}) არ აქვს დადასტურებული ელფოსტა — გთხოვთ შეხვიდეთ დადასტურებული ადმინისტრატორის ანგარიშით (ilia.martali.skola@gmail.com).`;
+    }
+
+    const contextParts: string[] = [];
+    if (email) contextParts.push(`ანგარიში: ${email}`);
+    if (path) contextParts.push(`გზა: ${path}`);
+    const contextSuffix = contextParts.length > 0 ? ` (${contextParts.join(' · ')})` : '';
+
+    return `Firestore-ში წვდომა შეზღუდულია — გთხოვთ გადაამოწმოთ ადმინისტრატორის ანგარიში ან გამოაქვეყნოთ განახლებული firestore.rules Firebase Console-ში.${contextSuffix}`;
+  }
+
+  if (!raw) return fallback;
+  if (parsedInfo?.error) return parsedInfo.error;
 
   return raw;
 }

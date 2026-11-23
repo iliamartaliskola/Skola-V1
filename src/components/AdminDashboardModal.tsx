@@ -50,6 +50,7 @@ import {
   adminCreatePoll,
   adminCreatePublicDocument,
   adminDeleteDoc,
+  adminPatchSchoolSettings,
   adminSaveSchoolSettings,
   adminUpdateBlogPost,
   adminUpdateBook,
@@ -396,6 +397,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [seedingPolls, setSeedingPolls] = useState(false);
   const [preserveStarterPolls, setPreserveStarterPolls] = useState(true);
   const [togglingPollsSection, setTogglingPollsSection] = useState(false);
+  const [togglingAnnouncement, setTogglingAnnouncement] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !isAuthorizedAdmin) return;
@@ -3917,7 +3919,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           setSettingsDraft(nextSettings);
                           setTogglingPollsSection(true);
                           try {
-                            await adminSaveSchoolSettings(nextSettings);
+                            await adminPatchSchoolSettings(
+                              { pollsEnabled: nextEnabled },
+                              nextSettings,
+                            );
                             onSuccess(
                               nextEnabled
                                 ? 'გამოკითხვების სექცია ჩაირთო'
@@ -4391,13 +4396,34 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
                           <input
                             type="checkbox"
+                            disabled={togglingAnnouncement || savingSettings}
                             checked={Boolean(settingsDraft.announcementEnabled)}
-                            onChange={(e) =>
-                              setSettingsDraft((prev) => ({
-                                ...prev,
-                                announcementEnabled: e.target.checked,
-                              }))
-                            }
+                            onChange={async (e) => {
+                              const nextEnabled = e.target.checked;
+                              const prevSettings = settingsDraft;
+                              const nextSettings: SchoolSettings = {
+                                ...settingsDraft,
+                                announcementEnabled: nextEnabled,
+                              };
+                              setSettingsDraft(nextSettings);
+                              setTogglingAnnouncement(true);
+                              try {
+                                await adminPatchSchoolSettings(
+                                  { announcementEnabled: nextEnabled },
+                                  nextSettings,
+                                );
+                                onSuccess(
+                                  nextEnabled
+                                    ? 'განცხადების ბანერი ჩაირთო'
+                                    : 'განცხადების ბანერი გამოირთო',
+                                );
+                              } catch (err) {
+                                setSettingsDraft(prevSettings);
+                                onError(formatAdminError(err, 'Error saving banner'));
+                              } finally {
+                                setTogglingAnnouncement(false);
+                              }
+                            }}
                             className="w-4 h-4 accent-[#8B1E24]"
                           />
                           <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
@@ -4409,7 +4435,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
                         <button
                           type="button"
-                          disabled={savingSettings}
+                          disabled={savingSettings || togglingAnnouncement}
                           onClick={async () => {
                             setSavingSettings(true);
                             try {
@@ -4427,7 +4453,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           }}
                           className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          {savingSettings ? t.loadingText : t.saveChangesBtn}
+                          {savingSettings || togglingAnnouncement ? t.loadingText : t.saveChangesBtn}
                         </button>
                       </div>
                     </div>
@@ -4545,7 +4571,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             setSettingsDraft(nextSettings);
                             setTogglingPollsSection(true);
                             try {
-                              await adminSaveSchoolSettings(nextSettings);
+                              await adminPatchSchoolSettings(
+                                { pollsEnabled: nextEnabled },
+                                nextSettings,
+                              );
                               onSuccess(
                                 nextEnabled
                                   ? 'გამოკითხვების სექცია ჩაირთო'

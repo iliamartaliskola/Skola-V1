@@ -29,7 +29,12 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'ilia.martali.skola@gmail.com';
+      return isVerifiedUser() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email is string && (
+          request.auth.token.email == 'ilia.martali.skola@gmail.com' ||
+          request.auth.token.email.lower() == 'ilia.martali.skola@gmail.com'
+        );
     }
 
     function isAdmin() {
@@ -561,9 +566,32 @@ service cloud.firestore {
     // 0. School Settings (Public Single-Doc Get, Admin Write)
     match /settings/{settingId} {
       allow get: if isValidId(settingId);
-      allow create, update: if isValidId(settingId) && isAdmin() &&
+      allow create: if isValidId(settingId) && isAdmin() &&
         isValidSchoolSettings(incoming()) &&
         incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() &&
+        isValidSchoolSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'registrationOpen',
+          'pollsEnabled',
+          'announcementEnabled',
+          'announcementTextKa', 'announcementTextEs', 'announcementTextEu',
+          'announcementLinkLabelKa', 'announcementLinkLabelEs', 'announcementLinkLabelEu',
+          'announcementUrl',
+          'registrationNoticeKa', 'registrationNoticeEs', 'registrationNoticeEu',
+          'heroTitleKa', 'heroTitleEs', 'heroTitleEu',
+          'heroSubtitleKa', 'heroSubtitleEs', 'heroSubtitleEu',
+          'programLeadKa', 'programLeadEs', 'programLeadEu',
+          'scheduleKa', 'scheduleEs', 'scheduleEu',
+          'aboutHistoryKa', 'aboutHistoryEs', 'aboutHistoryEu',
+          'aboutRulesKa', 'aboutRulesEs', 'aboutRulesEu',
+          'aboutAdmissionsKa', 'aboutAdmissionsEs', 'aboutAdmissionsEu',
+          'aboutOtherKa', 'aboutOtherEs', 'aboutOtherEu',
+          'address', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
+          'gaMeasurementId', 'seoDescriptionKa', 'seoDescriptionEs', 'seoDescriptionEu',
+          'updatedAt'
+        ]);
       allow delete: if false;
     }
 

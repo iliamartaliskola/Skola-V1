@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  GraduationCap,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -88,13 +89,14 @@ import {
   StudentRegistration,
 } from '../types';
 import { isValidGaMeasurementId } from '../utils/analytics';
+import {
+  copyFirestoreRulesToClipboard,
+  PRISMATIC_RULES_CONSOLE_URL,
+} from '../utils/firestoreErrors';
 import { checkImgbbStatus, uploadImageToImgbb } from '../utils/imgbb';
 import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
-
-const PRISMATIC_RULES_CONSOLE_URL =
-  'https://console.firebase.google.com/project/prismatic-setup-zlxdt/firestore/databases/ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c/rules';
 
 function formatAdminError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -108,6 +110,7 @@ interface AdminDashboardModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenKancelaria: () => void;
+  onOpenStudentAdmin: () => void;
   lang: Language;
   user: User | null;
   isAuthorizedAdmin: boolean;
@@ -157,6 +160,7 @@ const ADMIN_NAV_TEXT: Record<
     groupSchool: string;
     groupOffice: string;
     chancelleryBtn: string;
+    studentAdminBtn: string;
   }
 > = {
   ka: {
@@ -166,8 +170,9 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'სასკოლო კონტენტი',
     groupRequests: 'მომართვები და ჯავშნები',
     groupSchool: 'სკოლა და პარამეტრები',
-    groupOffice: 'შიდა ოფისი (Drive)',
+    groupOffice: 'შიდა ოფისი და პორტალი',
     chancelleryBtn: 'კანცელარია',
+    studentAdminBtn: 'მოსწავლის პორტალი',
   },
   es: {
     menuTitle: 'Menú de gestión',
@@ -176,8 +181,9 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'Contenido escolar',
     groupRequests: 'Solicitudes y mensajes',
     groupSchool: 'Escuela y ajustes',
-    groupOffice: 'Oficina interna (Drive)',
+    groupOffice: 'Oficina interna y portal',
     chancelleryBtn: 'Cancillería',
+    studentAdminBtn: 'Portal del Alumno',
   },
   eu: {
     menuTitle: 'Kudeaketa menua',
@@ -186,8 +192,9 @@ const ADMIN_NAV_TEXT: Record<
     groupContent: 'Eskolako edukia',
     groupRequests: 'Eskaerak eta mezuak',
     groupSchool: 'Eskola eta ezarpenak',
-    groupOffice: 'Barne bulegoa (Drive)',
+    groupOffice: 'Barne bulegoa eta ataria',
     chancelleryBtn: 'Idazkaritza',
+    studentAdminBtn: 'Ikaslearen Ataria',
   },
 };
 
@@ -224,6 +231,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   onClose,
   onOpenKancelaria,
+  onOpenStudentAdmin,
   lang,
   user,
   isAuthorizedAdmin,
@@ -763,7 +771,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             id: string;
             title: string;
             items: Array<{
-              key: AdminTab | 'kancelaria';
+              key: AdminTab | 'kancelaria' | 'studentAdmin';
               label: string;
               icon: React.ComponentType<{ className?: string }>;
               count: number | null;
@@ -864,6 +872,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   count: null,
                   isExternalRoute: true,
                 },
+                {
+                  key: 'studentAdmin',
+                  label: navCopy.studentAdminBtn,
+                  icon: GraduationCap,
+                  count: null,
+                  isExternalRoute: true,
+                },
               ],
             },
           ];
@@ -929,6 +944,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               onClick={() => {
                                 if (item.key === 'kancelaria') {
                                   onOpenKancelaria();
+                                } else if (item.key === 'studentAdmin') {
+                                  onOpenStudentAdmin();
                                 } else {
                                   handleSelectTab(item.key);
                                 }
@@ -1035,6 +1052,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           onClick={() => {
                             if (item.key === 'kancelaria') {
                               onOpenKancelaria();
+                            } else if (item.key === 'studentAdmin') {
+                              onOpenStudentAdmin();
                             } else {
                               handleSelectTab(item.key);
                             }
@@ -3168,7 +3187,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         } else {
                           setSettingsRulesWarning(result.scope);
                           onError(
-                            '„ჩვენს შესახებ“ ველების შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                            '„ჩვენს შესახებ“ ველების შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
                           );
                         }
                       } catch (err) {
@@ -3930,7 +3949,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                             } else {
                               setSettingsRulesWarning(result.scope);
                               onError(
-                                'გამოკითხვების ჩართვა/გამორთვის შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                                'გამოკითხვების ჩართვა/გამორთვის შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
                               );
                             }
                           } catch (err) {
@@ -4396,18 +4415,36 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   {settingsRulesWarning && (
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
                       <p className="leading-relaxed">
-                        ცოცხალი ბაზის (<strong>prismatic-setup-zlxdt</strong>) Firestore წესები ჯერ არ არის განახლებული უახლესი ველებისთვის (ბანერი / გამოკითხვები / ჩვენს შესახებ). ძირითადი პარამეტრები შენახულია; სრული შენახვისთვის გამოაქვეყნეთ პროექტის{' '}
-                        <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code> ფაილი Firebase Console-ში.
+                        Firestore წესები ჯერ არ არის განახლებული უახლესი ველებისთვის (ბანერი / გამოკითხვები / ჩვენს შესახებ). ძირითადი პარამეტრები შენახულია; სრული შენახვისთვის დააკოპირეთ და გამოაქვეყნეთ{' '}
+                        <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code> Firebase Console-ში.
                       </p>
-                      <a
-                        href={PRISMATIC_RULES_CONSOLE_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-[#8B1E24] hover:bg-[#70161B] text-white shrink-0"
-                      >
-                        <span>Firebase Rules-ის გახსნა</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyFirestoreRulesToClipboard().then((ok) => {
+                              if (ok) {
+                                onSuccess('firestore.rules კოდი დაკოპირდა — ჩასვით Firebase Rules-ში და დააჭირეთ Publish');
+                              } else {
+                                onError('ბუფერში კოპირება ვერ მოხერხდა');
+                              }
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>წესების კოპირება</span>
+                        </button>
+                        <a
+                          href={PRISMATIC_RULES_CONSOLE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-[#8B1E24] hover:bg-[#70161B] text-white"
+                        >
+                          <span>Firebase Rules-ის გახსნა</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
                     </div>
                   )}
 
@@ -4467,7 +4504,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                               } else {
                                 setSettingsRulesWarning(result.scope);
                                 onError(
-                                  'განცხადების ბანერის შესანახად საჭიროა Firebase Console-ში (prismatic-setup-zlxdt) განახლებული firestore.rules-ის გამოქვეყნება.',
+                                  'განცხადების ბანერის შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
                                 );
                               }
                             } catch (err) {

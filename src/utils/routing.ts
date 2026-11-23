@@ -3,6 +3,7 @@ export type PageView = 'home' | 'about' | 'library' | 'materials' | 'blog' | 'pr
 export interface ParsedRoute {
   isAdmin: boolean;
   isKancelaria: boolean;
+  isStudentAdmin: boolean;
   pageView: PageView;
   projectsView: 'list' | 'calendar';
   postId: string | null;
@@ -24,9 +25,20 @@ export function isKancelariaRoute(): boolean {
   );
 }
 
+export function isStudentAdminRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.toLowerCase();
+  return (
+    path === '/mmartveli/moswavle' ||
+    path.endsWith('/mmartveli/moswavle') ||
+    hash === '#mmartveli/moswavle'
+  );
+}
+
 export function isMmartveliRoute(): boolean {
   if (typeof window === 'undefined') return false;
-  if (isKancelariaRoute()) return false;
+  if (isKancelariaRoute() || isStudentAdminRoute()) return false;
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   return path === '/mmartveli' || path.endsWith('/mmartveli') || window.location.hash.toLowerCase() === '#mmartveli';
 }
@@ -35,6 +47,7 @@ export const routePaths = {
   home: (sectionId?: string) => (sectionId ? `/#${sectionId}` : '/'),
   admin: () => '/mmartveli',
   kancelaria: () => '/mmartveli/kancelaria',
+  studentAdmin: () => '/mmartveli/moswavle',
   about: () => '/about',
   projects: (view?: 'list' | 'calendar') =>
     view === 'calendar' ? '/projects?view=calendar' : '/projects',
@@ -84,6 +97,7 @@ export function parseCurrentRoute(): ParsedRoute {
     return {
       isAdmin: false,
       isKancelaria: false,
+      isStudentAdmin: false,
       pageView: 'home',
       projectsView: 'list',
       postId: null,
@@ -95,6 +109,7 @@ export function parseCurrentRoute(): ParsedRoute {
   }
 
   const kancelaria = isKancelariaRoute();
+  const studentAdmin = isStudentAdminRoute();
   const admin = isMmartveliRoute();
   const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
   const segments = rawPath.split('/').filter(Boolean);
@@ -120,7 +135,7 @@ export function parseCurrentRoute(): ParsedRoute {
   let materialId: string | null = queryMaterial;
   let bookId: string | null = queryBook;
 
-  if (!admin && !kancelaria) {
+  if (!admin && !kancelaria && !studentAdmin) {
     if (first === 'about') {
       pageView = 'about';
     } else if (first === 'projects') {
@@ -167,6 +182,7 @@ export function parseCurrentRoute(): ParsedRoute {
   return {
     isAdmin: admin,
     isKancelaria: kancelaria,
+    isStudentAdmin: studentAdmin,
     pageView,
     projectsView,
     postId,

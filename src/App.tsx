@@ -27,6 +27,7 @@ import { PollsSection } from './components/PollsSection';
 import { ProgramSection } from './components/ProgramSection';
 import { ProjectReaderModal } from './components/ProjectReaderModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { StudentAdminPage } from './components/StudentAdminPage';
 import { StudentPortalPage } from './components/StudentPortalPage';
 import {
   INITIAL_BLOG_POSTS,
@@ -74,6 +75,7 @@ import {
   getPageViewPath,
   isKancelariaRoute,
   isMmartveliRoute,
+  isStudentAdminRoute,
   PageView,
   parseCurrentRoute,
   routePaths,
@@ -126,6 +128,7 @@ function SchoolPlatform() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [adminOpen, setAdminOpen] = useState(() => initialRoute.isAdmin);
   const [kancelariaOpen, setKancelariaOpen] = useState(() => initialRoute.isKancelaria);
+  const [studentAdminOpen, setStudentAdminOpen] = useState(() => initialRoute.isStudentAdmin);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
@@ -260,16 +263,25 @@ function SchoolPlatform() {
       if (route.isKancelaria) {
         setKancelariaOpen(true);
         setAdminOpen(false);
+        setStudentAdminOpen(false);
+        return;
+      }
+      if (route.isStudentAdmin) {
+        setStudentAdminOpen(true);
+        setKancelariaOpen(false);
+        setAdminOpen(false);
         return;
       }
       if (route.isAdmin) {
         setAdminOpen(true);
         setKancelariaOpen(false);
+        setStudentAdminOpen(false);
         return;
       }
       if (isPopNavigation) {
         setAdminOpen(false);
         setKancelariaOpen(false);
+        setStudentAdminOpen(false);
         setPageView(route.pageView);
         setProjectsView(route.projectsView);
         if (route.pageView === 'materials') {
@@ -362,7 +374,7 @@ function SchoolPlatform() {
       selectedGallery,
       selectedMaterial,
       selectedBook,
-      adminOpen: adminOpen || kancelariaOpen,
+      adminOpen: adminOpen || kancelariaOpen || studentAdminOpen,
       events,
       pageView,
     });
@@ -376,13 +388,14 @@ function SchoolPlatform() {
     selectedBook,
     adminOpen,
     kancelariaOpen,
+    studentAdminOpen,
     events,
     pageView,
   ]);
 
-  // Initialize Google Analytics 4 & record SPA page_view (excluded in /mmartveli admin & kancelaria views)
+  // Initialize Google Analytics 4 & record SPA page_view (excluded in /mmartveli admin, kancelaria & student admin views)
   useEffect(() => {
-    if (!gaMeasurementId || adminOpen || kancelariaOpen) return;
+    if (!gaMeasurementId || adminOpen || kancelariaOpen || studentAdminOpen) return;
     const ready = initGoogleAnalytics(gaMeasurementId);
     if (!ready) return;
 
@@ -400,19 +413,20 @@ function SchoolPlatform() {
     selectedBook,
     adminOpen,
     kancelariaOpen,
+    studentAdminOpen,
     pageView,
   ]);
 
   // Track debounced search queries in GA4
   useEffect(() => {
-    if (!gaMeasurementId || adminOpen || kancelariaOpen) return;
+    if (!gaMeasurementId || adminOpen || kancelariaOpen || studentAdminOpen) return;
     const q = searchQuery.trim();
     if (q.length < 2) return;
     const timer = window.setTimeout(() => {
       trackSiteEvent('search', { search_term: q.slice(0, 80) });
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [gaMeasurementId, searchQuery, adminOpen, kancelariaOpen]);
+  }, [gaMeasurementId, searchQuery, adminOpen, kancelariaOpen, studentAdminOpen]);
 
   const pushPathIfChanged = (targetPath: string) => {
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -659,20 +673,30 @@ function SchoolPlatform() {
 
   const handleOpenAdmin = useCallback(() => {
     setKancelariaOpen(false);
+    setStudentAdminOpen(false);
     setAdminOpen(true);
     pushPathIfChanged(routePaths.admin());
   }, []);
 
   const handleOpenKancelaria = useCallback(() => {
     setAdminOpen(false);
+    setStudentAdminOpen(false);
     setKancelariaOpen(true);
     pushPathIfChanged(routePaths.kancelaria());
+  }, []);
+
+  const handleOpenStudentAdmin = useCallback(() => {
+    setAdminOpen(false);
+    setKancelariaOpen(false);
+    setStudentAdminOpen(true);
+    pushPathIfChanged(routePaths.studentAdmin());
   }, []);
 
   const handleCloseAdmin = useCallback(() => {
     setAdminOpen(false);
     setKancelariaOpen(false);
-    if (isMmartveliRoute() || isKancelariaRoute()) {
+    setStudentAdminOpen(false);
+    if (isMmartveliRoute() || isKancelariaRoute() || isStudentAdminRoute()) {
       window.history.pushState({}, '', '/');
     }
   }, []);
@@ -996,6 +1020,7 @@ function SchoolPlatform() {
         isOpen={adminOpen}
         onClose={handleCloseAdmin}
         onOpenKancelaria={handleOpenKancelaria}
+        onOpenStudentAdmin={handleOpenStudentAdmin}
         lang={lang}
         user={user}
         isAuthorizedAdmin={isAuthorizedAdmin}
@@ -1019,6 +1044,23 @@ function SchoolPlatform() {
         user={user}
         isAuthorizedAdmin={isAuthorizedAdmin}
         onOpenAdminPanel={handleOpenAdmin}
+        onOpenStudentAdmin={handleOpenStudentAdmin}
+        onBackToSite={handleCloseAdmin}
+        onSuccess={handleToastSuccess}
+        onError={handleToastError}
+      />
+
+      <StudentAdminPage
+        isOpen={studentAdminOpen}
+        lang={lang}
+        user={user}
+        isAuthorizedAdmin={isAuthorizedAdmin}
+        onOpenAdminPanel={handleOpenAdmin}
+        onOpenKancelaria={handleOpenKancelaria}
+        onOpenPublicStudentPortal={() => {
+          handleCloseAdmin();
+          openPageView('student');
+        }}
         onBackToSite={handleCloseAdmin}
         onSuccess={handleToastSuccess}
         onError={handleToastError}
@@ -1031,6 +1073,7 @@ function SchoolPlatform() {
         hidden={
           adminOpen ||
           kancelariaOpen ||
+          studentAdminOpen ||
           Boolean(bookToReserve) ||
           Boolean(selectedPost) ||
           Boolean(selectedProject) ||

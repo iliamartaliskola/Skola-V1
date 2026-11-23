@@ -72,6 +72,7 @@ export function buildAssignmentTargetKeys(
 
 export function subscribeAllStudentPortalAccounts(
   onData: (accounts: StudentPortalAccount[]) => void,
+  onError?: (err: unknown) => void,
 ) {
   const path = 'studentPortalAccounts';
   return onSnapshot(
@@ -82,12 +83,20 @@ export function subscribeAllStudentPortalAccounts(
         .sort((a, b) => a.displayName.localeCompare(b.displayName, 'ka'));
       onData(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path),
+    (err) => {
+      if (onError) {
+        console.error(`Firestore subscription error (${path}):`, err);
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    },
   );
 }
 
 export function subscribeAllStudentAssignments(
   onData: (assignments: StudentAssignment[]) => void,
+  onError?: (err: unknown) => void,
 ) {
   const path = 'studentAssignments';
   return onSnapshot(
@@ -98,12 +107,20 @@ export function subscribeAllStudentAssignments(
         .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
       onData(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path),
+    (err) => {
+      if (onError) {
+        console.error(`Firestore subscription error (${path}):`, err);
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    },
   );
 }
 
 export function subscribeAllAssignmentConfirmations(
   onData: (confirmations: StudentAssignmentConfirmation[]) => void,
+  onError?: (err: unknown) => void,
 ) {
   const path = 'studentAssignmentConfirmations';
   return onSnapshot(
@@ -117,12 +134,20 @@ export function subscribeAllAssignmentConfirmations(
         .sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt));
       onData(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path),
+    (err) => {
+      if (onError) {
+        console.error(`Firestore subscription error (${path}):`, err);
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    },
   );
 }
 
 export function subscribeAllStudentResetRequests(
   onData: (requests: StudentResetRequest[]) => void,
+  onError?: (err: unknown) => void,
 ) {
   const path = 'studentResetRequests';
   return onSnapshot(
@@ -133,7 +158,14 @@ export function subscribeAllStudentResetRequests(
         .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
       onData(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path),
+    (err) => {
+      if (onError) {
+        console.error(`Firestore subscription error (${path}):`, err);
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    },
   );
 }
 
@@ -290,6 +322,64 @@ export async function createStudentAssignment(input: {
     return docRef.id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStudentAssignment(
+  assignmentId: string,
+  input: {
+    title: string;
+    message?: string;
+    assignmentType: StudentAssignmentType;
+    targetScope: StudentAssignmentTargetScope;
+    targetGroup?: string;
+    targetStudentId?: string;
+    targetStudentName?: string;
+    dueDate?: string;
+    driveFileId?: string;
+    driveFileName?: string;
+    driveMimeType?: string;
+    driveWebViewLink?: string;
+    authorName: string;
+    isPublished?: boolean;
+  },
+): Promise<void> {
+  const path = `studentAssignments/${assignmentId}`;
+  const cleanTitle = input.title.trim().slice(0, 180);
+  if (!cleanTitle) {
+    throw new Error('მიუთითეთ დავალების ან მასალის სათაური.');
+  }
+  const targetKeys = buildAssignmentTargetKeys(
+    input.targetScope,
+    input.targetGroup,
+    input.targetStudentId,
+  );
+  try {
+    await updateDoc(doc(db, 'studentAssignments', assignmentId), {
+      title: cleanTitle,
+      message: (input.message || '').trim().slice(0, 8000),
+      assignmentType: input.assignmentType,
+      targetScope: input.targetScope,
+      targetGroup:
+        input.targetScope === 'group' ? (input.targetGroup || '').trim().slice(0, 60) : '',
+      targetStudentId:
+        input.targetScope === 'individual' ? (input.targetStudentId || '').trim().slice(0, 128) : '',
+      targetStudentName:
+        input.targetScope === 'individual'
+          ? (input.targetStudentName || '').trim().slice(0, 120)
+          : '',
+      targetKeys,
+      dueDate: (input.dueDate || '').trim().slice(0, 20),
+      driveFileId: (input.driveFileId || '').trim().slice(0, 160),
+      driveFileName: (input.driveFileName || '').trim().slice(0, 200),
+      driveMimeType: (input.driveMimeType || '').trim().slice(0, 160),
+      driveWebViewLink: (input.driveWebViewLink || '').trim().slice(0, 500),
+      authorName: (input.authorName || 'პედაგოგი').trim().slice(0, 120),
+      isPublished: input.isPublished ?? true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 

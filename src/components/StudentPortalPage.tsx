@@ -35,6 +35,7 @@ import {
   submitStudentPasswordResetRequest,
 } from '../services/studentPortalService';
 import { buildDrivePreviewEmbedUrl } from '../services/driveChancelleryService';
+import { formatFirestoreUiError } from '../utils/firestoreErrors';
 import { IMAGES } from '../data/initialContent';
 
 interface StudentPortalPageProps {
@@ -137,7 +138,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
       } catch (err) {
         onShowToast?.(
           'error',
-          err instanceof Error ? err.message : 'დავალებების ჩატვირთვა ვერ მოხერხდა.',
+          formatFirestoreUiError(err, 'დავალებების ჩატვირთვა ვერ მოხერხდა.'),
         );
       } finally {
         setLoadingFeed(false);
@@ -183,7 +184,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
       }
       onShowToast?.('success', `მოგესალმებით, ${session.account.displayName}!`);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'შესვლა ვერ მოხერხდა.');
+      setAuthError(formatFirestoreUiError(err, 'შესვლა ვერ მოხერხდა.'));
     } finally {
       setAuthLoading(false);
     }
@@ -205,7 +206,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
       setForgotNote('');
       onShowToast?.('success', 'პაროლის აღდგენის მოთხოვნა გაიგზავნა!');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'მოთხოვნის გაგზავნა ვერ მოხერხდა.');
+      setAuthError(formatFirestoreUiError(err, 'მოთხოვნის გაგზავნა ვერ მოხერხდა.'));
     } finally {
       setForgotLoading(false);
     }
@@ -239,7 +240,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
       setShowChangePassword(false);
       onShowToast?.('success', 'პაროლი წარმატებით შეიცვალა!');
     } catch (err) {
-      setPwdError(err instanceof Error ? err.message : 'პაროლის შეცვლა ვერ მოხერხდა.');
+      setPwdError(formatFirestoreUiError(err, 'პაროლის შეცვლა ვერ მოხერხდა.'));
     } finally {
       setChangingPwd(false);
     }
@@ -268,7 +269,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
     } catch (err) {
       onShowToast?.(
         'error',
-        err instanceof Error ? err.message : 'დადასტურების შენახვა ვერ მოხერხდა.',
+        formatFirestoreUiError(err, 'დადასტურების შენახვა ვერ მოხერხდა.'),
       );
     } finally {
       setConfirmingStatus(null);

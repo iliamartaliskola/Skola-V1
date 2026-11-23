@@ -30,6 +30,7 @@ interface KancelariaPageProps {
   user: User | null;
   isAuthorizedAdmin: boolean;
   onOpenAdminPanel: () => void;
+  onOpenStudentAdmin: () => void;
   onBackToSite: () => void;
   onSuccess: (msg: string) => void;
   onError: (msg: string) => void;
@@ -46,13 +47,13 @@ const KANCELARIA_NAV_COPY: Record<
     groupWorkflow: string;
     groupArchive: string;
     adminPanelBtn: string;
+    studentAdminBtn: string;
     backToSiteBtn: string;
     tabDocuments: string;
     tabCorrespondence: string;
     tabInventory: string;
     tabFinance: string;
     tabStudents: string;
-    tabPortal: string;
     tabNotes: string;
     tabTemplates: string;
     tabFiles: string;
@@ -67,13 +68,13 @@ const KANCELARIA_NAV_COPY: Record<
     groupWorkflow: 'საქმისწარმოება',
     groupArchive: 'შაბლონები და არქივი',
     adminPanelBtn: 'სამართავი პანელი',
+    studentAdminBtn: 'მოსწავლის პორტალი',
     backToSiteBtn: 'საიტზე დაბრუნება',
     tabDocuments: 'შიდა დოკუმენტები',
     tabCorrespondence: 'წერილები (შემოსული / გასული)',
     tabInventory: 'ინვენტარიზაცია',
     tabFinance: 'ფინანსური ჟურნალი',
     tabStudents: 'მოსწავლეები და ჩანაწერები',
-    tabPortal: 'მოსწავლის პორტალი · დავალებები',
     tabNotes: 'ჩანაწერები და ოქმები',
     tabTemplates: 'დოკუმენტების შაბლონები',
     tabFiles: 'Drive ფაილების არქივი',
@@ -87,13 +88,13 @@ const KANCELARIA_NAV_COPY: Record<
     groupWorkflow: 'Gestión interna',
     groupArchive: 'Plantillas y archivo',
     adminPanelBtn: 'Panel de gestión',
+    studentAdminBtn: 'Portal del Alumno',
     backToSiteBtn: 'Volver al sitio',
     tabDocuments: 'Documentos internos',
     tabCorrespondence: 'Correspondencia',
     tabInventory: 'Inventario',
     tabFinance: 'Libro financiero',
     tabStudents: 'Alumnado y notas',
-    tabPortal: 'Portal del Alumno y Tareas',
     tabNotes: 'Notas y actas',
     tabTemplates: 'Plantillas (1 clic)',
     tabFiles: 'Archivos en Drive',
@@ -107,13 +108,13 @@ const KANCELARIA_NAV_COPY: Record<
     groupWorkflow: 'Barne kudeaketa',
     groupArchive: 'Txantiloiak eta artxiboa',
     adminPanelBtn: 'Kudeaketa panela',
+    studentAdminBtn: 'Ikaslearen Ataria',
     backToSiteBtn: 'Webgunera itzuli',
     tabDocuments: 'Barne dokumentuak',
     tabCorrespondence: 'Gutunak (Sarrera / Irteera)',
     tabInventory: 'Inbentarioa',
     tabFinance: 'Finantza erregistroa',
     tabStudents: 'Ikasleak eta oharrak',
-    tabPortal: 'Ikaslearen Ataria eta Lanak',
     tabNotes: 'Oharrak eta aktak',
     tabTemplates: 'Txantiloiak (klik 1)',
     tabFiles: 'Drive fitxategiak',
@@ -126,6 +127,7 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
   user,
   isAuthorizedAdmin,
   onOpenAdminPanel,
+  onOpenStudentAdmin,
   onBackToSite,
   onSuccess,
   onError,
@@ -139,7 +141,6 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
     inventory: 0,
     finance: 0,
     students: 0,
-    portal: 0,
     notes: 0,
     templates: 3,
     files: 0,
@@ -267,12 +268,6 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
           count: counts.students,
         },
         {
-          key: 'portal',
-          label: copy.tabPortal,
-          icon: GraduationCap,
-          count: counts.portal,
-        },
-        {
           key: 'notes',
           label: copy.tabNotes,
           icon: StickyNote,
@@ -331,6 +326,15 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={onOpenStudentAdmin}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] transition-colors cursor-pointer"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-[#8B1E24]" />
+              <span>{copy.studentAdminBtn}</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenAdminPanel}
@@ -502,7 +506,20 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
               ))}
             </nav>
 
-            <div className="p-2.5 border-t border-[#E5DDD0]">
+            <div className="p-2.5 border-t border-[#E5DDD0] space-y-1">
+              <button
+                type="button"
+                onClick={onOpenStudentAdmin}
+                title={sidebarCollapsed ? copy.studentAdminBtn : undefined}
+                className={`w-full flex items-center rounded-xl transition-colors cursor-pointer text-[#57534E] hover:bg-[#F3EDE2] hover:text-[#1C1917] ${
+                  sidebarCollapsed ? 'justify-center h-11 px-0' : 'gap-2.5 px-3 py-2.5 text-left'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4 shrink-0 text-[#8B1E24]" />
+                {!sidebarCollapsed && (
+                  <span className="text-xs font-medium truncate">{copy.studentAdminBtn}</span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={onOpenAdminPanel}

@@ -1,24 +1,29 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ClipboardList,
   Clock,
   Copy,
   ExternalLink,
   Eye,
+  EyeOff,
   FilePlus2,
   FileText,
+  FolderOpen,
   GraduationCap,
+  HardDrive,
   KeyRound,
   Loader2,
   Mail,
   MessageSquare,
-  Paperclip,
+  Pencil,
+  Plus,
   Presentation,
+  Search,
   Send,
   ShieldCheck,
   Trash2,
-  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -49,15 +54,24 @@ import {
   doesAssignmentMatchStudent,
   provisionStudentPortalAccount,
   resolveStudentResetRequest,
+  updateStudentAssignment,
   updateStudentPortalAccountMeta,
 } from '../services/studentPortalService';
+import {
+  copyFirestoreRulesToClipboard,
+  formatFirestoreUiError,
+  isFirestorePermissionError,
+  PRISMATIC_RULES_CONSOLE_URL,
+} from '../utils/firestoreErrors';
 import {
   generateTemporaryPassword,
   STUDENT_GROUPS_PRESET,
   suggestStudentUsername,
 } from '../utils/studentCrypto';
 
-interface ConfirmRequestPayload {
+export type StudentPortalAdminTab = 'assignments' | 'compose' | 'groups' | 'resets';
+
+export interface ConfirmRequestPayload {
   title: string;
   description: string;
   detailItems?: string[];
@@ -96,8 +110,14 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
   onSuccess,
   onError,
 }) => {
+  const [displayName, setDisplayName] = useState(
+    () => student?.studentName || existingAccount?.displayName || '',
+  );
   const [username, setUsername] = useState(
-    () => existingAccount?.username || student?.portalUsername || suggestStudentUsername(student?.studentName || ''),
+    () =>
+      existingAccount?.username ||
+      student?.portalUsername ||
+      suggestStudentUsername(student?.studentName || ''),
   );
   const [groupName, setGroupName] = useState(
     () => existingAccount?.groupName || student?.groupName || 'ჯგუფი 1',
@@ -106,19 +126,24 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
   const [isActive, setIsActive] = useState(() => existingAccount?.isActive ?? true);
   const [saving, setSaving] = useState(false);
   const [issuedResult, setIssuedResult] = useState<IssuedCredentialsBanner | null>(null);
+  const [permissionBlocked, setPermissionBlocked] = useState(false);
 
   if (!student) return null;
 
   const portalUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/moswavle` : '/moswavle';
 
+  const isStandaloneNew = student.id === '__new__';
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setPermissionBlocked(false);
+    const cleanDisplayName = displayName.trim() || student.studentName;
     try {
       const { accountId, normalizedUsername } = await provisionStudentPortalAccount({
         username,
-        displayName: student.studentName,
+        displayName: cleanDisplayName,
         groupName,
         temporaryPassword: tempPassword,
         isActive,
@@ -130,15 +155,18 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
         groupName: groupName.trim() || undefined,
       });
       setIssuedResult({
-        displayName: student.studentName,
+        displayName: cleanDisplayName,
         username: normalizedUsername,
         temporaryPassword: tempPassword,
         groupName: groupName.trim() || undefined,
         parentEmail: student.email || undefined,
       });
-      onSuccess(`პორტალის წვდომა გაიცა მოსწავლისთვის: ${student.studentName}`);
+      onSuccess(`პორტალის წვდომა გაიცა მოსწავლისთვის: ${cleanDisplayName}`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'პორტალის წვდომის შენახვა ვერ მოხერხდა');
+      if (isFirestorePermissionError(err)) {
+        setPermissionBlocked(true);
+      }
+      onError(formatFirestoreUiError(err, 'პორტალის წვდომის შენახვა ვერ მოხერხდა'));
     } finally {
       setSaving(false);
     }
@@ -158,31 +186,77 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
     }
   };
 
+  const handleCopyRules = async () => {
+    try {
+      const ok = await copyFirestoreRulesToClipboard();
+      if (ok) {
+        onSuccess('firestore.rules კოდი დაკოპირდა! ჩასვით Firebase Console → Rules-ში და დააჭირეთ Publish.');
+      } else {
+        onError('კოპირება ვერ მოხერხდა');
+      }
+    } catch {
+      onError('კოპირება ვერ მოხერხდა');
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[72] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white border border-[#E5DDD0] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div className="bg-white border border-[#E5DDD0] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[92dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B1E24]">
               მოსწავლის პორტალი (/moswavle)
             </p>
             <h4 className="font-display text-lg font-bold text-[#1C1917]">
-              {student.studentName}
+              {isStandaloneNew ? 'ახალი პორტალის ანგარიში' : student.studentName}
             </h4>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2]"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] cursor-pointer"
             aria-label="დახურვა"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {permissionBlocked && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5 text-xs text-amber-950">
+            <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>საჭიროა Firestore წესების განახლება</span>
+            </p>
+            <p className="text-[11px] leading-relaxed">
+              ახალი კოლექციებისთვის (მოსწავლის პორტალი / საიტის ბანერი) აუცილებელია{' '}
+              <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code>-ის
+              გამოქვეყნება Firebase Console-ში.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyRules()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+              >
+                <Copy className="w-3 h-3" />
+                <span>წესების კოპირება</span>
+              </button>
+              <a
+                href={PRISMATIC_RULES_CONSOLE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-[11px] font-semibold"
+              >
+                <span>Firebase Rules გახსნა</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+        )}
 
         {issuedResult ? (
           <div className="space-y-4">
@@ -233,7 +307,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg border border-[#E5DDD0] text-xs font-semibold text-[#57534E]"
+                className="px-4 py-2 rounded-lg border border-[#E5DDD0] text-xs font-semibold text-[#57534E] cursor-pointer"
               >
                 დახურვა
               </button>
@@ -241,6 +315,29 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
           </div>
         ) : (
           <form onSubmit={(e) => void handleSave(e)} className="space-y-3.5">
+            {isStandaloneNew && (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  მოსწავლის სახელი და გვარი *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={displayName}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDisplayName(v);
+                    if (!existingAccount) {
+                      setUsername(suggestStudentUsername(v));
+                    }
+                  }}
+                  placeholder="მაგ: ნინო ბერიძე"
+                  className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
                 შესაყვანი სახელი (მოსწავლის ლოგინი) *
@@ -331,7 +428,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917]"
+                className="px-4 py-2 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
               >
                 გაუქმება
               </button>
@@ -352,14 +449,21 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
 };
 
 interface ChancelleryStudentPortalPanelProps {
+  activeTab: StudentPortalAdminTab;
+  onTabChange: (tab: StudentPortalAdminTab) => void;
   folders: ChancelleryFolderMap | null;
+  driveConnected: boolean;
+  connectingDrive?: boolean;
+  onConnectDrive?: () => Promise<void>;
   students: ChancelleryStudentRecord[];
   portalAccounts: StudentPortalAccount[];
   assignments: StudentAssignment[];
   confirmations: StudentAssignmentConfirmation[];
   resetRequests: StudentResetRequest[];
+  rulesPermissionBlocked?: boolean;
   onOpenStudentAccessModal: (student: ChancelleryStudentRecord) => void;
-  onQuickGroupSync: (student: ChancelleryStudentRecord, newGroup: string) => Promise<void>;
+  onQuickGroupSync: (account: StudentPortalAccount, newGroup: string) => Promise<void>;
+  onToggleAccountActive: (account: StudentPortalAccount) => Promise<void>;
   onOpenFilePreview: (file: {
     id: string;
     name: string;
@@ -385,14 +489,21 @@ const TYPE_META: Record<
 };
 
 export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPanelProps> = ({
+  activeTab,
+  onTabChange,
   folders,
+  driveConnected,
+  connectingDrive = false,
+  onConnectDrive,
   students,
   portalAccounts,
   assignments,
   confirmations,
   resetRequests,
+  rulesPermissionBlocked = false,
   onOpenStudentAccessModal,
   onQuickGroupSync,
+  onToggleAccountActive,
   onOpenFilePreview,
   onRefreshDriveFiles,
   onHandleDriveError,
@@ -400,7 +511,8 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
   onSuccess,
   onError,
 }) => {
-  // Assignment Composer State
+  // Assignment Composer / Editor State
+  const [editingAssignmentId, setEditingAssignmentId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [assignmentType, setAssignmentType] = useState<StudentAssignmentType>('homework');
   const [targetScope, setTargetScope] = useState<StudentAssignmentTargetScope>('group');
@@ -409,13 +521,20 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
   const [dueDate, setDueDate] = useState('');
   const [authorName, setAuthorName] = useState('მასწავლებელი');
   const [message, setMessage] = useState('');
+  const [isPublishedDraft, setIsPublishedDraft] = useState(true);
   const [fileToUpload, setFileToUpload] = useState<File | null>(null);
-  const [createdDriveDoc, setCreatedDriveDoc] = useState<ChancelleryAttachment | null>(null);
+  const [attachedDriveDoc, setAttachedDriveDoc] = useState<ChancelleryAttachment | null>(null);
   const [creatingDriveDocKind, setCreatingDriveDocKind] = useState<'doc' | 'slides' | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Confirmations Drawer State
+  // Filters on Assignments list tab
+  const [typeFilter, setTypeFilter] = useState<'all' | StudentAssignmentType>('all');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [expandedAssignmentId, setExpandedAssignmentId] = useState<string | null>(null);
+
+  // Groups tab filter
+  const [rosterGroupFilter, setRosterGroupFilter] = useState<string>('all');
 
   // Reset Request quick-issued password display
   const [resolvedBanner, setResolvedBanner] = useState<IssuedCredentialsBanner | null>(null);
@@ -439,6 +558,32 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
     [resetRequests],
   );
 
+  const filteredAssignments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return assignments
+      .filter((item) => (typeFilter === 'all' ? true : item.assignmentType === typeFilter))
+      .filter((item) => {
+        if (groupFilter === 'all') return true;
+        if (groupFilter === '__all_students__') return item.targetScope === 'all';
+        if (groupFilter === '__individual__') return item.targetScope === 'individual';
+        return item.targetScope === 'group' && item.targetGroup === groupFilter;
+      })
+      .filter((item) => {
+        if (!q) return true;
+        return [item.title, item.message, item.targetGroup, item.targetStudentName, item.driveFileName]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q));
+      });
+  }, [assignments, typeFilter, groupFilter, searchQuery]);
+
+  const filteredAccounts = useMemo(() => {
+    if (rosterGroupFilter === 'all') return portalAccounts;
+    if (rosterGroupFilter === '__none__') {
+      return portalAccounts.filter((a) => !a.groupName?.trim());
+    }
+    return portalAccounts.filter((a) => (a.groupName || '').trim() === rosterGroupFilter);
+  }, [portalAccounts, rosterGroupFilter]);
+
   const portalUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/moswavle` : '/moswavle';
 
@@ -449,9 +594,49 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
     return targetAcc?.groupName?.trim() || 'ინდივიდუალური';
   };
 
+  const resetComposer = () => {
+    setEditingAssignmentId(null);
+    setTitle('');
+    setAssignmentType('homework');
+    setTargetScope('group');
+    setTargetGroup('ჯგუფი 1');
+    setTargetStudentAccountId('');
+    setDueDate('');
+    setMessage('');
+    setIsPublishedDraft(true);
+    setFileToUpload(null);
+    setAttachedDriveDoc(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleStartEditAssignment = (item: StudentAssignment) => {
+    setEditingAssignmentId(item.id);
+    setTitle(item.title);
+    setAssignmentType(item.assignmentType);
+    setTargetScope(item.targetScope);
+    setTargetGroup(item.targetGroup || 'ჯგუფი 1');
+    setTargetStudentAccountId(item.targetStudentId || '');
+    setDueDate(item.dueDate || '');
+    setAuthorName(item.authorName || 'მასწავლებელი');
+    setMessage(item.message || '');
+    setIsPublishedDraft(item.isPublished);
+    setFileToUpload(null);
+    if (item.driveFileId) {
+      setAttachedDriveDoc({
+        fileId: item.driveFileId,
+        name: item.driveFileName || item.title,
+        mimeType: item.driveMimeType || '',
+        webViewLink: item.driveWebViewLink || '',
+      });
+    } else {
+      setAttachedDriveDoc(null);
+    }
+    onTabChange('compose');
+  };
+
   const handleCreateDriveMaterial = async (kind: 'doc' | 'slides') => {
-    if (!folders) {
-      onError('ჯერ დააკავშირეთ Google Drive კანცელარია.');
+    if (!folders || !driveConnected) {
+      onError('Google Drive დოკუმენტის შესაქმნელად ჯერ დააკავშირეთ Google Drive.');
       return;
     }
     const token = getDriveAccessToken();
@@ -459,7 +644,8 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
       onHandleDriveError(new DriveAuthExpiredError());
       return;
     }
-    const docName = title.trim() || (kind === 'slides' ? 'ახალი პრეზენტაცია' : 'ახალი სასწავლო დოკუმენტი');
+    const docName =
+      title.trim() || (kind === 'slides' ? 'ახალი პრეზენტაცია' : 'ახალი სასწავლო დოკუმენტი');
     setCreatingDriveDocKind(kind);
     try {
       const groupFolder = await ensurePortalGroupFolder(
@@ -469,7 +655,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
       );
       const attachment = await createGoogleWorkspaceDoc(token, groupFolder.id, docName, kind);
       await shareDriveFileForStudents(token, attachment.fileId);
-      setCreatedDriveDoc(attachment);
+      setAttachedDriveDoc(attachment);
       setFileToUpload(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       if (!title.trim()) setTitle(docName);
@@ -477,7 +663,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
       await onRefreshDriveFiles();
       onSuccess(
         kind === 'slides'
-          ? 'Google პრეზენტაცია შეიქმნა ჯგუფის საქაღალდეში! გახსენით Drive-ში შესავსებად და გამოაქვეყნეთ.'
+          ? 'Google პრეზენტაცია შეიქმნა ჯგუფის საქაღალდეში!'
           : 'Google დოკუმენტი შეიქმნა ჯგუფის საქაღალდეში!',
       );
     } catch (err) {
@@ -506,9 +692,11 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
 
     setSubmitting(true);
     try {
-      let attachment = createdDriveDoc;
+      let attachment = attachedDriveDoc;
       if (fileToUpload) {
-        if (!folders) throw new Error('Google Drive კანცელარია არ არის დაკავშირებული');
+        if (!folders || !driveConnected) {
+          throw new Error('ფაილის ასატვირთად ჯერ დააკავშირეთ Google Drive');
+        }
         const token = getDriveAccessToken();
         if (!token) throw new DriveAuthExpiredError();
 
@@ -527,35 +715,75 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
           ? portalAccounts.find((a) => a.id === targetStudentAccountId)
           : undefined;
 
-      await createStudentAssignment({
-        title,
-        message,
-        assignmentType,
-        targetScope,
-        targetGroup: targetScope === 'group' ? targetGroup : undefined,
-        targetStudentId: targetScope === 'individual' ? targetStudentAccountId : undefined,
-        targetStudentName: selectedStudentAcc?.displayName,
-        dueDate,
-        driveFileId: attachment?.fileId,
-        driveFileName: attachment?.name,
-        driveMimeType: attachment?.mimeType,
-        driveWebViewLink: attachment?.webViewLink,
-        authorName,
-      });
+      if (editingAssignmentId) {
+        await updateStudentAssignment(editingAssignmentId, {
+          title,
+          message,
+          assignmentType,
+          targetScope,
+          targetGroup: targetScope === 'group' ? targetGroup : undefined,
+          targetStudentId: targetScope === 'individual' ? targetStudentAccountId : undefined,
+          targetStudentName: selectedStudentAcc?.displayName,
+          dueDate,
+          driveFileId: attachment?.fileId,
+          driveFileName: attachment?.name,
+          driveMimeType: attachment?.mimeType,
+          driveWebViewLink: attachment?.webViewLink,
+          authorName,
+          isPublished: isPublishedDraft,
+        });
+        onSuccess('დავალება განახლდა!');
+      } else {
+        await createStudentAssignment({
+          title,
+          message,
+          assignmentType,
+          targetScope,
+          targetGroup: targetScope === 'group' ? targetGroup : undefined,
+          targetStudentId: targetScope === 'individual' ? targetStudentAccountId : undefined,
+          targetStudentName: selectedStudentAcc?.displayName,
+          dueDate,
+          driveFileId: attachment?.fileId,
+          driveFileName: attachment?.name,
+          driveMimeType: attachment?.mimeType,
+          driveWebViewLink: attachment?.webViewLink,
+          authorName,
+        });
+        onSuccess('მასალა გამოქვეყნდა მოსწავლის პორტალზე!');
+      }
 
-      setTitle('');
-      setMessage('');
-      setDueDate('');
-      setFileToUpload(null);
-      setCreatedDriveDoc(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      onSuccess('მასალა გაიგზავნა მოსწავლის პორტალზე!');
+      resetComposer();
+      onTabChange('assignments');
     } catch (err) {
       if (!onHandleDriveError(err)) {
-        onError(err instanceof Error ? err.message : 'დავალების გაგზავნა ვერ მოხერხდა');
+        onError(formatFirestoreUiError(err, 'დავალების შენახვა ვერ მოხერხდა'));
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleTogglePublished = async (item: StudentAssignment) => {
+    try {
+      await updateStudentAssignment(item.id, {
+        title: item.title,
+        message: item.message,
+        assignmentType: item.assignmentType,
+        targetScope: item.targetScope,
+        targetGroup: item.targetGroup,
+        targetStudentId: item.targetStudentId,
+        targetStudentName: item.targetStudentName,
+        dueDate: item.dueDate,
+        driveFileId: item.driveFileId,
+        driveFileName: item.driveFileName,
+        driveMimeType: item.driveMimeType,
+        driveWebViewLink: item.driveWebViewLink,
+        authorName: item.authorName,
+        isPublished: !item.isPublished,
+      });
+      onSuccess(item.isPublished ? 'დავალება დაიმალა მოსწავლეებისგან' : 'დავალება გამოქვეყნდა');
+    } catch (err) {
+      onError(formatFirestoreUiError(err, 'სტატუსის შეცვლა ვერ მოხერხდა'));
     }
   };
 
@@ -584,7 +812,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
       });
       onSuccess(`გაიცა ახალი დროებითი პაროლი: ${req.username}`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'პაროლის განახლება ვერ მოხერხდა');
+      onError(formatFirestoreUiError(err, 'პაროლის განახლება ვერ მოხერხდა'));
     } finally {
       setResolvingReqId(null);
     }
@@ -617,34 +845,110 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
     });
   };
 
+  const handleCopyRules = async () => {
+    try {
+      const ok = await copyFirestoreRulesToClipboard();
+      if (ok) {
+        onSuccess('firestore.rules კოდი დაკოპირდა! ჩასვით Firebase Console → Rules-ში და დააჭირეთ Publish.');
+      } else {
+        onError('კოპირება ვერ მოხერხდა');
+      }
+    } catch {
+      onError('კოპირება ვერ მოხერხდა');
+    }
+  };
+
   return (
     <div className="space-y-5">
-      {/* Top Info & Quick Link Strip */}
-      <div className="bg-white border border-[#E5DDD0] rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      {/* Live Firestore Rules Permission Notice */}
+      {rulesPermissionBlocked && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold text-amber-950">
+                Firestore უსაფრთხოების წესები ჯერ არ არის განახლებული
+              </p>
+              <p className="text-[11px] leading-relaxed">
+                მოსწავლის ანგარიშებისა და დავალებების შესანახად დააკოპირეთ პროექტის{' '}
+                <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code> და
+                გამოაქვეყნეთ Firebase Console-ში (<strong>Publish</strong>).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyRules()}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-xs font-semibold text-amber-950 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>წესების კოპირება</span>
+            </button>
+            <a
+              href={PRISMATIC_RULES_CONSOLE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold"
+            >
+              <span>Firebase Rules გახსნა</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Optional Compact Drive Status Bar (needed only for attaching/creating Drive docs & slides) */}
+      <div className="bg-white border border-[#E5DDD0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#8B1E24]/10 text-[#8B1E24] flex items-center justify-center shrink-0">
-            <GraduationCap className="w-4 h-4" />
+          <div
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+              driveConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F3EDE2] text-[#8B1E24]'
+            }`}
+          >
+            <HardDrive className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-[#1C1917]">
-              მოსწავლის პორტალი, ჯგუფების მასალები და დადასტურებები
+            <p className="text-xs font-semibold text-[#1C1917]">
+              {driveConnected
+                ? 'Google Drive დაკავშირებულია — ფაილები შეინახება ჯგუფების საქაღალდეებში'
+                : 'Google Drive ფაილები (არასავალდებულოა ტექსტური დავალებებისთვის)'}
             </p>
             <p className="text-[11px] text-[#57534E] truncate">
-              აქტიური პორტალის ანგარიში: {portalAccounts.length} · გაგზავნილი დავალება:{' '}
-              {assignments.length} · პაროლის მოთხოვნა: {pendingResets.length}
+              {driveConnected && folders?.rootWebViewLink
+                ? '07. მოსწავლის პორტალი — ჯგუფები · დოკუმენტები, პრეზენტაციები და PDF-ები'
+                : 'Google Docs / Slides-ის შესაქმნელად ან ფაილის ასატვირთად დააკავშირეთ Drive'}
             </p>
           </div>
         </div>
 
-        <a
-          href="/moswavle"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-xs font-semibold text-[#1C1917]"
-        >
-          <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
-          <span>მოსწავლის გვერდის გახსნა (/moswavle)</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {driveConnected && folders?.rootWebViewLink ? (
+            <a
+              href={folders.rootWebViewLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-xs font-semibold text-[#1C1917]"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[#8B1E24]" />
+              <span>გახსნა Drive-ში</span>
+            </a>
+          ) : onConnectDrive ? (
+            <button
+              type="button"
+              disabled={connectingDrive}
+              onClick={() => void onConnectDrive()}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-xs font-semibold text-[#1C1917] cursor-pointer disabled:opacity-60"
+            >
+              {connectingDrive ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8B1E24]" />
+              ) : (
+                <HardDrive className="w-3.5 h-3.5 text-[#8B1E24]" />
+              )}
+              <span>Google Drive-ის დაკავშირება</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Issued Temporary Password Result Banner */}
@@ -697,370 +1001,166 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
         </div>
       )}
 
-      {/* Pending Password Reset Requests */}
-      {pendingResets.length > 0 && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-3">
-          <h4 className="font-display text-sm sm:text-base font-bold text-amber-950 flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-amber-700" />
-            <span>პაროლის აღდგენის მოთხოვნები ({pendingResets.length})</span>
-          </h4>
-          <div className="space-y-2">
-            {pendingResets.map((req) => (
-              <div
-                key={req.id}
-                className="bg-white border border-amber-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#1C1917]">
-                    შესაყვანი სახელი: <span className="font-mono text-[#8B1E24]">@{req.username}</span>
-                  </p>
-                  {req.note && <p className="text-xs text-[#57534E] mt-0.5">{req.note}</p>}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={resolvingReqId === req.id}
-                    onClick={() => void handleResolveResetWithTempPassword(req)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-                  >
-                    {resolvingReqId === req.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <KeyRound className="w-3.5 h-3.5" />
-                    )}
-                    <span>ახალი დროებითი პაროლის გაცემა</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteStudentResetRequest(req.id)}
-                    className="p-1.5 rounded-lg text-[#57534E] hover:text-[#8B1E24] hover:bg-red-50 cursor-pointer"
-                    title="წაშლა"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Main Grid: Composer (Left) + Sent Assignments & Confirmations Tracker (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form
-          onSubmit={(e) => void handleSubmitAssignment(e)}
-          className="lg:col-span-5 bg-white border border-[#E5DDD0] rounded-xl p-5 space-y-4 h-fit"
-        >
-          <h4 className="font-display text-base font-semibold text-[#1C1917] flex items-center gap-2">
-            <Send className="w-4 h-4 text-[#8B1E24]" />
-            <span>ახალი მასალის / დავალების გაგზავნა</span>
-          </h4>
-
-          <div>
-            <label className="block text-[11px] text-[#57534E] mb-1">სათაური *</label>
-            <input
-              type="text"
-              required
-              maxLength={180}
-              placeholder="მაგ: ქართული ანბანი — პრეზენტაცია და სავარჯიშო"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
+      {/* TAB 1: ASSIGNMENTS & MATERIALS ORGANIZER */}
+      {activeTab === 'assignments' && (
+        <div className="space-y-4">
+          {/* Header & Primary Action */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">ტიპი</label>
-              <select
-                value={assignmentType}
-                onChange={(e) => setAssignmentType(e.target.value as StudentAssignmentType)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              >
-                <option value="homework">საშინაო დავალება</option>
-                <option value="presentation">პრეზენტაცია</option>
-                <option value="document">დოკუმენტი / საკითხავი</option>
-                <option value="message">მხოლოდ შეტყობინება</option>
-              </select>
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1C1917]">
+                დავალებები, პრეზენტაციები და სასწავლო მასალები
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                დაალაგეთ დავალებები ჯგუფისა და ტიპის მიხედვით და აკონტროლეთ მოსწავლეთა
+                დადასტურებები.
+              </p>
             </div>
-            <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">ადრესატი</label>
-              <select
-                value={targetScope}
-                onChange={(e) => setTargetScope(e.target.value as StudentAssignmentTargetScope)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              >
-                <option value="group">კონკრეტული ჯგუფი</option>
-                <option value="all">ყველა მოსწავლე</option>
-                <option value="individual">ინდივიდუალურად მოსწავლე</option>
-              </select>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetComposer();
+                onTabChange('compose');
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ახალი დავალების შექმნა</span>
+            </button>
           </div>
 
-          {targetScope === 'group' && (
-            <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">აირჩიეთ ჯგუფი *</label>
-              <div className="flex flex-wrap gap-1.5 mb-1.5">
-                {availableGroups.map((g) => (
+          {/* Pending Reset Requests Alert Strip if on Assignments */}
+          {pendingResets.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-amber-950 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-amber-700" />
+                <span>
+                  {pendingResets.length} მოსწავლე ელოდება პაროლის აღდგენას
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={() => onTabChange('resets')}
+                className="px-3 py-1.5 rounded-lg bg-[#8B1E24] text-white text-xs font-semibold cursor-pointer"
+              >
+                მოთხოვნების ნახვა
+              </button>
+            </div>
+          )}
+
+          {/* Filter Bar */}
+          <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { key: 'all', label: `ყველა (${assignments.length})` },
+                    { key: 'homework', label: 'საშინაო დავალება' },
+                    { key: 'presentation', label: 'პრეზენტაცია' },
+                    { key: 'document', label: 'დოკუმენტი' },
+                    { key: 'message', label: 'შეტყობინება' },
+                  ] as const
+                ).map((item) => (
                   <button
-                    key={g}
+                    key={item.key}
                     type="button"
-                    onClick={() => setTargetGroup(g)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
-                      targetGroup === g
+                    onClick={() => setTypeFilter(item.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      typeFilter === item.key
                         ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
-                        : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0]'
+                        : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0] hover:bg-[#F3EDE2]'
                     }`}
                   >
-                    {g}
+                    {item.label}
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                maxLength={60}
-                value={targetGroup}
-                onChange={(e) => setTargetGroup(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              />
-            </div>
-          )}
 
-          {targetScope === 'individual' && (
-            <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">აირჩიეთ მოსწავლე *</label>
-              <select
-                required
-                value={targetStudentAccountId}
-                onChange={(e) => setTargetStudentAccountId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              >
-                <option value="">— აირჩიეთ პორტალის ანგარიში —</option>
-                {portalAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.displayName} (@{acc.username}
-                    {acc.groupName ? ` · ${acc.groupName}` : ''})
-                  </option>
-                ))}
-              </select>
-              {portalAccounts.length === 0 && (
-                <p className="text-[11px] text-amber-800 mt-1">
-                  ჯერ შექმენით მოსწავლის პორტალის წვდომა ქვემოთ მოცემული სიიდან ან „მოსწავლეები“
-                  განყოფილებიდან.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">ავტორი / პედაგოგი</label>
-              <input
-                type="text"
-                maxLength={120}
-                value={authorName}
-                onChange={(e) => setAuthorName(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-[#57534E] mb-1">ჩაბარების ვადა</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-[#57534E] mb-1">
-              ინსტრუქცია / შეტყობინება მოსწავლისთვის
-            </label>
-            <textarea
-              rows={4}
-              maxLength={8000}
-              placeholder="აღწერეთ დავალება, გვერდები ან რეკომენდაციები მოსწავლისთვის..."
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
-            />
-          </div>
-
-          {/* Drive Attachment or Create Google Slides/Doc directly in Group Folder */}
-          <div className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-xl p-3.5 space-y-2.5">
-            <span className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
-              <Paperclip className="w-3.5 h-3.5 text-[#8B1E24]" />
-              <span>ფაილი ჯგუფის Google Drive საქაღალდეში</span>
-            </span>
-            <p className="text-[11px] text-[#57534E]">
-              საქაღალდე:{' '}
-              <strong className="text-[#1C1917]">
-                07. მოსწავლის პორტალი / {getDriveFolderLabelForTarget()}
-              </strong>
-            </p>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="block w-full text-xs text-[#57534E] file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border file:border-[#E5DDD0] file:text-xs file:font-semibold file:bg-white file:text-[#1C1917] cursor-pointer"
-              onChange={(e) => {
-                setFileToUpload(e.target.files?.[0] || null);
-                setCreatedDriveDoc(null);
-              }}
-            />
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                disabled={creatingDriveDocKind !== null}
-                onClick={() => void handleCreateDriveMaterial('doc')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#D6CCB9] text-[11px] font-semibold text-[#1C1917] cursor-pointer"
-              >
-                {creatingDriveDocKind === 'doc' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <FilePlus2 className="w-3.5 h-3.5 text-[#8B1E24]" />
-                )}
-                <span>Google Doc-ის შექმნა</span>
-              </button>
-              <button
-                type="button"
-                disabled={creatingDriveDocKind !== null}
-                onClick={() => void handleCreateDriveMaterial('slides')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#D6CCB9] text-[11px] font-semibold text-[#1C1917] cursor-pointer"
-              >
-                {creatingDriveDocKind === 'slides' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Presentation className="w-3.5 h-3.5 text-[#8B1E24]" />
-                )}
-                <span>Google პრეზენტაცია (Slides)</span>
-              </button>
-            </div>
-
-            {createdDriveDoc && (
-              <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5 text-[11px]">
-                <span className="truncate font-medium text-emerald-900">
-                  მიბმულია: {createdDriveDoc.name}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {createdDriveDoc.webViewLink && (
-                    <a
-                      href={createdDriveDoc.webViewLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#8B1E24] font-semibold hover:underline"
-                    >
-                      შევსება Drive-ში
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setCreatedDriveDoc(null)}
-                    className="text-[#57534E] hover:text-[#8B1E24]"
-                  >
-                    მოხსნა
-                  </button>
-                </div>
+              <div className="relative min-w-[220px]">
+                <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ძებნა სათაურით ან ჯგუფით..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                />
               </div>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>მოსწავლის პორტალზე გამოქვეყნება</span>
-          </button>
-        </form>
-
-        {/* Right: Assignments List + Live Confirmations */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Quick Roster & Group / Portal Access */}
-          <div className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="font-display text-sm font-bold text-[#1C1917] flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#8B1E24]" />
-                <span>მოსწავლეთა ჯგუფები და პორტალის წვდომა ({students.length})</span>
-              </h4>
             </div>
 
-            {students.length === 0 ? (
-              <p className="text-xs text-[#57534E]">
-                „მოსწავლეები“ განყოფილებაში გადმოიტანეთ დადასტურებული მოსწავლეები ან დაამატეთ
-                ხელით, რათა გაუხსნათ პორტალის წვდომა.
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#F4EFE6]">
+              <span className="text-[11px] font-semibold text-[#78716C] mr-1">ადრესატი:</span>
+              <button
+                type="button"
+                onClick={() => setGroupFilter('all')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer ${
+                  groupFilter === 'all'
+                    ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                ყველა
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupFilter('__all_students__')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer ${
+                  groupFilter === '__all_students__'
+                    ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                საერთო (ყველასთვის)
+              </button>
+              {availableGroups.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGroupFilter(g)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer ${
+                    groupFilter === g
+                      ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                      : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setGroupFilter('__individual__')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer ${
+                  groupFilter === '__individual__'
+                    ? 'bg-[#1C1917] text-white border-[#1C1917]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                ინდივიდუალური
+              </button>
+            </div>
+          </div>
+
+          {/* Assignment Cards */}
+          {filteredAssignments.length === 0 ? (
+            <div className="bg-white border border-[#E5DDD0] rounded-xl p-10 text-center space-y-3">
+              <GraduationCap className="w-8 h-8 text-[#8B1E24]/50 mx-auto" />
+              <p className="text-sm text-[#57534E]">
+                არჩეული ფილტრით მასალები ან დავალებები ჯერ არ არის.
               </p>
-            ) : (
-              <div className="max-h-60 overflow-y-auto divide-y divide-[#F4EFE6]">
-                {students.map((st) => {
-                  const acc = portalAccounts.find(
-                    (a) => a.id === st.portalAccountId || a.username === st.portalUsername,
-                  );
-                  return (
-                    <div
-                      key={st.id}
-                      className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-semibold text-[#1C1917]">{st.studentName}</span>
-                        {acc ? (
-                          <span className="ml-2 text-[11px] font-mono text-emerald-700">
-                            @{acc.username}
-                          </span>
-                        ) : (
-                          <span className="ml-2 text-[11px] text-[#78716C]">
-                            (წვდომა არ აქვს)
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <select
-                          aria-label={`ჯგუფი — ${st.studentName}`}
-                          value={acc?.groupName ?? st.groupName ?? ''}
-                          onChange={(e) => void onQuickGroupSync(st, e.target.value)}
-                          className="px-2 py-1 text-[11px] bg-[#FBF9F5] border border-[#E5DDD0] rounded-md"
-                        >
-                          <option value="">ჯგუფის გარეშე</option>
-                          {availableGroups.map((g) => (
-                            <option key={g} value={g}>
-                              {g}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() => onOpenStudentAccessModal(st)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-[11px] font-semibold text-[#8B1E24] cursor-pointer"
-                        >
-                          <ShieldCheck className="w-3 h-3" />
-                          <span>{acc ? 'პაროლი' : 'წვდომის გაცემა'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Assignments History & Per-Student Confirmations */}
-          <div className="space-y-3">
-            <h4 className="font-display text-sm font-bold text-[#1C1917]">
-              გაგზავნილი მასალები და მოსწავლეთა დადასტურებები ({assignments.length})
-            </h4>
-
-            {assignments.length === 0 ? (
-              <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-xs text-[#57534E]">
-                მოსწავლეებისთვის დავალებები ან პრეზენტაციები ჯერ არ გაგზავნილა.
-              </div>
-            ) : (
-              assignments.map((item) => {
+              <button
+                type="button"
+                onClick={() => {
+                  resetComposer();
+                  onTabChange('compose');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8B1E24] text-white text-xs font-semibold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>პირველი დავალების დამატება</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredAssignments.map((item) => {
                 const TypeIcon = TYPE_META[item.assignmentType].icon;
                 const targetedAccounts = portalAccounts.filter((acc) =>
                   doesAssignmentMatchStudent(item, acc),
@@ -1072,10 +1172,12 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 return (
                   <div
                     key={item.id}
-                    className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3"
+                    className={`bg-white border rounded-xl p-4 sm:p-5 space-y-3 ${
+                      item.isPublished ? 'border-[#E5DDD0]' : 'border-dashed border-amber-300 bg-amber-50/20'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           <span className="inline-flex items-center gap-1 font-semibold text-[#8B1E24]">
                             <TypeIcon className="w-3.5 h-3.5" />
@@ -1088,6 +1190,11 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                                 ? `ჯგუფი: ${item.targetGroup}`
                                 : `ინდივიდუალური: ${item.targetStudentName || ''}`}
                           </span>
+                          {!item.isPublished && (
+                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                              დამალული (მონახაზი)
+                            </span>
+                          )}
                           {item.dueDate && (
                             <span className="text-[#8B1E24] font-medium">
                               ვადა: {item.dueDate}
@@ -1135,7 +1242,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -1149,9 +1256,33 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>
-                            {itemConfirmations.length} / {Math.max(targetedAccounts.length, itemConfirmations.length)}
+                            დადასტურება: {itemConfirmations.length} /{' '}
+                            {Math.max(targetedAccounts.length, itemConfirmations.length)}
                           </span>
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleTogglePublished(item)}
+                          title={item.isPublished ? 'დამალვა პორტალიდან' : 'გამოქვეყნება'}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3EDE2] cursor-pointer"
+                        >
+                          {item.isPublished ? (
+                            <Eye className="w-4 h-4" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 text-amber-700" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditAssignment(item)}
+                          title="რედაქტირება"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-[#F3EDE2] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleRequestDeleteAssignment(item)}
@@ -1173,20 +1304,20 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                             ამ ჯგუფში პორტალის აქტიური ანგარიშები ჯერ არ არის.
                           </p>
                         ) : (
-                          <div className="space-y-1.5">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                             {targetedAccounts.map((acc) => {
                               const conf = confByAccount.get(acc.id);
                               return (
                                 <div
                                   key={acc.id}
-                                  className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                                  className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs"
                                 >
-                                  <div>
+                                  <div className="min-w-0">
                                     <span className="font-semibold text-[#1C1917]">
                                       {acc.displayName}
                                     </span>
                                     {acc.groupName && (
-                                      <span className="ml-2 text-[11px] text-[#57534E]">
+                                      <span className="ml-1.5 text-[11px] text-[#57534E]">
                                         ({acc.groupName})
                                       </span>
                                     )}
@@ -1208,7 +1339,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                                   ) : (
                                     <span className="inline-flex items-center gap-1 text-[11px] text-[#78716C] shrink-0">
                                       <Clock className="w-3.5 h-3.5" />
-                                      <span>ჯერ არ დაუდასტურებია</span>
+                                      <span>მომლოდინე</span>
                                     </span>
                                   )}
                                 </div>
@@ -1220,11 +1351,566 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                     )}
                   </div>
                 );
-              })
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: COMPOSE / EDIT ASSIGNMENT */}
+      {activeTab === 'compose' && (
+        <form
+          onSubmit={(e) => void handleSubmitAssignment(e)}
+          className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4 max-w-3xl"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+                <Send className="w-4 h-4 text-[#8B1E24]" />
+                <span>
+                  {editingAssignmentId
+                    ? 'დავალების / მასალის რედაქტირება'
+                    : 'ახალი მასალის / დავალების გაგზავნა'}
+                </span>
+              </h2>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                შექმენით Google დოკუმენტი/პრეზენტაცია, ატვირთეთ ფაილი ან გაგზავნეთ ტექსტური
+                დავალება.
+              </p>
+            </div>
+            {editingAssignmentId && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetComposer();
+                  onTabChange('assignments');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
+              >
+                რედაქტირების გაუქმება
+              </button>
             )}
           </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#57534E] mb-1">სათაური *</label>
+            <input
+              type="text"
+              required
+              maxLength={180}
+              placeholder="მაგ: ქართული ანბანი — პრეზენტაცია და სავარჯიშო"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">ტიპი</label>
+              <select
+                value={assignmentType}
+                onChange={(e) => setAssignmentType(e.target.value as StudentAssignmentType)}
+                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              >
+                <option value="homework">საშინაო დავალება</option>
+                <option value="presentation">პრეზენტაცია</option>
+                <option value="document">დოკუმენტი / საკითხავი</option>
+                <option value="message">მხოლოდ შეტყობინება</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">ადრესატი</label>
+              <select
+                value={targetScope}
+                onChange={(e) => setTargetScope(e.target.value as StudentAssignmentTargetScope)}
+                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              >
+                <option value="group">კონკრეტული ჯგუფი</option>
+                <option value="all">ყველა მოსწავლე</option>
+                <option value="individual">ინდივიდუალურად მოსწავლე</option>
+              </select>
+            </div>
+          </div>
+
+          {targetScope === 'group' && (
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                აირჩიეთ ჯგუფი *
+              </label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {availableGroups.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setTargetGroup(g)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      targetGroup === g
+                        ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                        : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0]'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                maxLength={60}
+                value={targetGroup}
+                onChange={(e) => setTargetGroup(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              />
+            </div>
+          )}
+
+          {targetScope === 'individual' && (
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                აირჩიეთ მოსწავლე *
+              </label>
+              <select
+                required
+                value={targetStudentAccountId}
+                onChange={(e) => setTargetStudentAccountId(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              >
+                <option value="">— აირჩიეთ პორტალის ანგარიში —</option>
+                {portalAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.displayName} (@{acc.username}
+                    {acc.groupName ? ` · ${acc.groupName}` : ''})
+                  </option>
+                ))}
+              </select>
+              {portalAccounts.length === 0 && (
+                <p className="text-[11px] text-amber-800 mt-1">
+                  მოსწავლის პორტალის წვდომა ჯერ არ გაცემულა — გასცემთ კანცელარიიდან („მოსწავლეები“)
+                  ან „ჯგუფები და მოსწავლეები“ განყოფილებიდან.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                ავტორი / პედაგოგი
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={authorName}
+                onChange={(e) => setAuthorName(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                ჩაბარების ვადა
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#57534E] mb-1">
+              ინსტრუქცია / შეტყობინება მოსწავლისთვის
+            </label>
+            <textarea
+              rows={4}
+              maxLength={8000}
+              placeholder="აღწერეთ დავალება, გვერდები ან რეკომენდაციები მოსწავლისთვის..."
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+            />
+          </div>
+
+          {/* Drive Attachment */}
+          <div className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#1C1917]">
+                ფაილი ან Google პრეზენტაცია/დოკუმენტი (ჯგუფის Drive საქაღალდეში)
+              </span>
+              {!driveConnected && onConnectDrive && (
+                <button
+                  type="button"
+                  onClick={() => void onConnectDrive()}
+                  className="text-[11px] font-semibold text-[#8B1E24] hover:underline cursor-pointer"
+                >
+                  Drive-ის დაკავშირება
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-[#57534E]">
+              საქაღალდე:{' '}
+              <strong className="text-[#1C1917]">
+                07. მოსწავლის პორტალი / {getDriveFolderLabelForTarget()}
+              </strong>
+            </p>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="block w-full text-xs text-[#57534E] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#E5DDD0] file:text-xs file:font-semibold file:bg-white file:text-[#1C1917] cursor-pointer"
+              onChange={(e) => {
+                setFileToUpload(e.target.files?.[0] || null);
+                setAttachedDriveDoc(null);
+              }}
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={creatingDriveDocKind !== null}
+                onClick={() => void handleCreateDriveMaterial('doc')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#D6CCB9] text-xs font-semibold text-[#1C1917] cursor-pointer"
+              >
+                {creatingDriveDocKind === 'doc' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FilePlus2 className="w-3.5 h-3.5 text-[#8B1E24]" />
+                )}
+                <span>Google Doc-ის შექმნა</span>
+              </button>
+              <button
+                type="button"
+                disabled={creatingDriveDocKind !== null}
+                onClick={() => void handleCreateDriveMaterial('slides')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#D6CCB9] text-xs font-semibold text-[#1C1917] cursor-pointer"
+              >
+                {creatingDriveDocKind === 'slides' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Presentation className="w-3.5 h-3.5 text-[#8B1E24]" />
+                )}
+                <span>Google პრეზენტაცია (Slides)</span>
+              </button>
+            </div>
+
+            {attachedDriveDoc && (
+              <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-3 py-2 text-xs">
+                <span className="truncate font-medium text-emerald-900">
+                  მიბმულია: {attachedDriveDoc.name}
+                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  {attachedDriveDoc.webViewLink && (
+                    <a
+                      href={attachedDriveDoc.webViewLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#8B1E24] font-semibold hover:underline"
+                    >
+                      შევსება Drive-ში
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAttachedDriveDoc(null)}
+                    className="text-[#57534E] hover:text-[#8B1E24] cursor-pointer"
+                  >
+                    მოხსნა
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {editingAssignmentId && (
+            <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isPublishedDraft}
+                onChange={(e) => setIsPublishedDraft(e.target.checked)}
+                className="rounded border-[#D6CCB9] text-[#8B1E24]"
+              />
+              <span>გამოქვეყნებულია მოსწავლის პორტალზე</span>
+            </label>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                resetComposer();
+                onTabChange('assignments');
+              }}
+              className="px-4 py-2.5 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
+            >
+              გაუქმება
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[42px] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-2"
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>
+                {editingAssignmentId ? 'ცვლილებების შენახვა' : 'მოსწავლის პორტალზე გამოქვეყნება'}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 3: GROUPS & STUDENT PORTAL ACCOUNTS */}
+      {activeTab === 'groups' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1C1917]">
+                ჯგუფები და მოსწავლეთა პორტალის ანგარიშები ({portalAccounts.length})
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                პორტალზე წვდომის გაცემა შეგიძლიათ კანცელარიიდან („მოსწავლეები“) ან პირდაპირ აქედან.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenStudentAccessModal({
+                  id: '__new__',
+                  studentName: '',
+                  age: 8,
+                  georgianLevel: 'beginner',
+                  groupName: 'ჯგუფი 1',
+                  parentName: '',
+                  phone: '',
+                  email: '',
+                  enrolledDate: '',
+                  status: 'active',
+                  teacherNotes: [],
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                })
+              }
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ანგარიშის დამატება</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRosterGroupFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                rosterGroupFilter === 'all'
+                  ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                  : 'bg-white text-[#57534E] border-[#E5DDD0]'
+              }`}
+            >
+              ყველა ({portalAccounts.length})
+            </button>
+            {availableGroups.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setRosterGroupFilter(g)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  rosterGroupFilter === g
+                    ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                {g} (
+                {portalAccounts.filter((a) => (a.groupName || '').trim() === g).length})
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setRosterGroupFilter('__none__')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                rosterGroupFilter === '__none__'
+                  ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                  : 'bg-white text-[#57534E] border-[#E5DDD0]'
+              }`}
+            >
+              ჯგუფის გარეშე
+            </button>
+          </div>
+
+          {filteredAccounts.length === 0 ? (
+            <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-xs text-[#57534E]">
+              ამ ჯგუფში პორტალის ანგარიშები ჯერ არ არის. გაეცით წვდომა კანცელარიიდან ან ღილაკით
+              „ანგარიშის დამატება“.
+            </div>
+          ) : (
+            <div className="bg-white border border-[#E5DDD0] rounded-xl divide-y divide-[#F4EFE6]">
+              {filteredAccounts.map((acc) => {
+                const linkedChancelleryStudent = students.find(
+                  (s) => s.portalAccountId === acc.id || s.portalUsername === acc.username,
+                );
+                return (
+                  <div
+                    key={acc.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-sm text-[#1C1917]">
+                          {acc.displayName}
+                        </span>
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#F3EDE2] text-[#8B1E24]">
+                          @{acc.username}
+                        </span>
+                        {!acc.isActive && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-red-50 text-[#8B1E24]">
+                            გათიშულია
+                          </span>
+                        )}
+                        {acc.mustChangePassword && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            დროებითი პაროლი
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <select
+                        aria-label={`ჯგუფი — ${acc.displayName}`}
+                        value={acc.groupName || ''}
+                        onChange={(e) => void onQuickGroupSync(acc, e.target.value)}
+                        className="px-2.5 py-1.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                      >
+                        <option value="">ჯგუფის გარეშე</option>
+                        {availableGroups.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => void onToggleAccountActive(acc)}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] bg-[#FBF9F5] hover:bg-[#F3EDE2] text-xs font-medium text-[#57534E] cursor-pointer"
+                      >
+                        {acc.isActive ? 'გათიშვა' : 'გააქტიურება'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenStudentAccessModal(
+                            linkedChancelleryStudent || {
+                              id: acc.id,
+                              studentName: acc.displayName,
+                              age: 8,
+                              georgianLevel: 'beginner',
+                              groupName: acc.groupName,
+                              parentName: '',
+                              phone: '',
+                              email: '',
+                              enrolledDate: '',
+                              status: 'active',
+                              teacherNotes: [],
+                              portalAccountId: acc.id,
+                              portalUsername: acc.username,
+                              createdAt: '',
+                              updatedAt: '',
+                            },
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#8B1E24] cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>პაროლის შეცვლა</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* TAB 4: PASSWORD RESET REQUESTS */}
+      {activeTab === 'resets' && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1C1917]">
+              დავიწყებული პაროლის აღდგენის მოთხოვნები ({resetRequests.length})
+            </h2>
+            <p className="text-xs text-[#57534E]">
+              მოსწავლის გვერდიდან გაგზავნილ მოთხოვნაზე ერთი დაჭერით გასცემთ ახალ დროებით პაროლს.
+            </p>
+          </div>
+
+          {resetRequests.length === 0 ? (
+            <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-xs text-[#57534E]">
+              პაროლის აღდგენის მოთხოვნები ამ ეტაპზე არ არის.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {resetRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className={`border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    req.status === 'pending'
+                      ? 'bg-amber-50 border-amber-300'
+                      : 'bg-white border-[#E5DDD0] opacity-80'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#1C1917]">
+                        ლოგინი:{' '}
+                        <span className="font-mono text-[#8B1E24]">@{req.username}</span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                          req.status === 'pending'
+                            ? 'bg-amber-200 text-amber-950'
+                            : 'bg-emerald-50 text-emerald-800'
+                        }`}
+                      >
+                        {req.status === 'pending' ? 'ელოდება პაროლს' : 'აღდგენილია'}
+                      </span>
+                    </div>
+                    {req.note && <p className="text-xs text-[#57534E]">{req.note}</p>}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {req.status === 'pending' && (
+                      <button
+                        type="button"
+                        disabled={resolvingReqId === req.id}
+                        onClick={() => void handleResolveResetWithTempPassword(req)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        {resolvingReqId === req.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <KeyRound className="w-3.5 h-3.5" />
+                        )}
+                        <span>ახალი დროებითი პაროლის გაცემა</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void deleteStudentResetRequest(req.id)}
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-red-50 cursor-pointer"
+                      title="წაშლა"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

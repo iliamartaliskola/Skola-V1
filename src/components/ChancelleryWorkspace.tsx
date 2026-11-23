@@ -17,7 +17,6 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
-  GraduationCap,
   HardDrive,
   Loader2,
   LogOut,
@@ -56,11 +55,8 @@ import {
   InventoryCondition,
   Language,
   NoteStatus,
-  StudentAssignment,
-  StudentAssignmentConfirmation,
   StudentPortalAccount,
   StudentRegistration,
-  StudentResetRequest,
   TeacherStudentNote,
 } from '../types';
 import {
@@ -89,24 +85,13 @@ import {
   uploadChancelleryFile,
 } from '../services/driveChancelleryService';
 import {
-  subscribeAllAssignmentConfirmations,
-  subscribeAllStudentAssignments,
   subscribeAllStudentPortalAccounts,
-  subscribeAllStudentResetRequests,
   updateStudentPortalAccountMeta,
 } from '../services/studentPortalService';
 import { STUDENT_GROUPS_PRESET } from '../utils/studentCrypto';
-import {
-  ChancelleryStudentPortalPanel,
-  StudentPortalAccessModal,
-} from './ChancelleryStudentPortalPanel';
+import { StudentPortalAccessModal } from './ChancelleryStudentPortalPanel';
 
-export type ChancelleryTab =
-  | ChancelleryModule
-  | 'students'
-  | 'portal'
-  | 'templates'
-  | 'files';
+export type ChancelleryTab = ChancelleryModule | 'students' | 'templates' | 'files';
 
 interface ChancelleryWorkspaceProps {
   lang: Language;
@@ -148,7 +133,6 @@ const CHANCELLERY_COPY: Record<
     tabInventory: string;
     tabFinance: string;
     tabStudents: string;
-    tabPortal: string;
     tabNotes: string;
     tabTemplates: string;
     tabFiles: string;
@@ -179,7 +163,6 @@ const CHANCELLERY_COPY: Record<
     tabInventory: 'ინვენტარიზაცია',
     tabFinance: 'ფინანსური ჟურნალი',
     tabStudents: 'მოსწავლეები',
-    tabPortal: 'მოსწავლის პორტალი',
     tabNotes: 'ჩანაწერები და ოქმები',
     tabTemplates: 'შაბლონები',
     tabFiles: 'Drive ფაილების არქივი',
@@ -209,7 +192,6 @@ const CHANCELLERY_COPY: Record<
     tabInventory: 'Inventario',
     tabFinance: 'Libro financiero',
     tabStudents: 'Alumnado',
-    tabPortal: 'Portal del Alumno',
     tabNotes: 'Notas y actas',
     tabTemplates: 'Plantillas',
     tabFiles: 'Archivos en Drive',
@@ -239,7 +221,6 @@ const CHANCELLERY_COPY: Record<
     tabInventory: 'Inbentarioa',
     tabFinance: 'Finantza erregistroa',
     tabStudents: 'Ikasleak',
-    tabPortal: 'Ikaslearen Ataria',
     tabNotes: 'Oharrak eta aktak',
     tabTemplates: 'Txantiloiak',
     tabFiles: 'Drive fitxategiak',
@@ -369,13 +350,8 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     'all' | ChancelleryModule | 'students' | 'portal'
   >('all');
 
-  // Student Portal Firestore state (accounts, assignments, confirmations, reset requests)
+  // Student Portal credential lookup & modal state (access provisioning only)
   const [portalAccounts, setPortalAccounts] = useState<StudentPortalAccount[]>([]);
-  const [portalAssignments, setPortalAssignments] = useState<StudentAssignment[]>([]);
-  const [portalConfirmations, setPortalConfirmations] = useState<StudentAssignmentConfirmation[]>(
-    [],
-  );
-  const [portalResetRequests, setPortalResetRequests] = useState<StudentResetRequest[]>([]);
   const [portalModalStudent, setPortalModalStudent] = useState<ChancelleryStudentRecord | null>(
     null,
   );
@@ -590,17 +566,13 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Subscribe to Student Portal Firestore collections for authorized Chancellery view
+  // Subscribe to Student Portal accounts so Students tab shows existing @username & updates
   useEffect(() => {
-    const unsubAccounts = subscribeAllStudentPortalAccounts(setPortalAccounts);
-    const unsubAssignments = subscribeAllStudentAssignments(setPortalAssignments);
-    const unsubConfirmations = subscribeAllAssignmentConfirmations(setPortalConfirmations);
-    const unsubResets = subscribeAllStudentResetRequests(setPortalResetRequests);
+    const unsubAccounts = subscribeAllStudentPortalAccounts(setPortalAccounts, () => {
+      // Non-fatal in Chancellery if Firestore rules are pending update
+    });
     return () => {
       unsubAccounts();
-      unsubAssignments();
-      unsubConfirmations();
-      unsubResets();
     };
   }, []);
 
@@ -683,7 +655,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     setActiveTab(nextTab);
     if (nextTab === 'students') {
       resetStudentForm();
-    } else if (nextTab !== 'files' && nextTab !== 'templates' && nextTab !== 'portal') {
+    } else if (nextTab !== 'files' && nextTab !== 'templates') {
       resetEntryForm(nextTab);
     }
   };
@@ -795,13 +767,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
 
   const handleSubmitEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      activeTab === 'files' ||
-      activeTab === 'students' ||
-      activeTab === 'templates' ||
-      activeTab === 'portal'
-    )
-      return;
+    if (activeTab === 'files' || activeTab === 'students' || activeTab === 'templates') return;
     if (!formTitle.trim()) {
       onError('გთხოვთ შეავსოთ სათაური / დასახელება');
       return;
@@ -1014,33 +980,6 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
         : st,
     );
     await persistWorkspaceRegistry(entries, nextStudents);
-  };
-
-  const handleQuickGroupSync = async (st: ChancelleryStudentRecord, newGroup: string) => {
-    try {
-      const cleanGroup = newGroup.trim() || undefined;
-      const nowIso = new Date().toISOString();
-      const nextStudents = students.map((item) =>
-        item.id === st.id ? { ...item, groupName: cleanGroup, updatedAt: nowIso } : item,
-      );
-      await persistWorkspaceRegistry(entries, nextStudents);
-
-      const linkedAccount = portalAccounts.find(
-        (a) => a.id === st.portalAccountId || a.username === st.portalUsername,
-      );
-      if (linkedAccount) {
-        await updateStudentPortalAccountMeta(linkedAccount.id, {
-          displayName: st.studentName,
-          groupName: cleanGroup || '',
-          isActive: linkedAccount.isActive,
-        });
-      }
-      onSuccess(`${st.studentName} — ჯგუფი განახლდა`);
-    } catch (err) {
-      if (!handleAuthError(err)) {
-        onError(err instanceof Error ? err.message : 'ჯგუფის განახლება ვერ მოხერხდა');
-      }
-    }
   };
 
   const handleSubmitStudent = async (e: React.FormEvent) => {
@@ -1547,7 +1486,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
   };
 
   const handleExportCsv = () => {
-    if (activeTab === 'files' || activeTab === 'templates' || activeTab === 'portal') return;
+    if (activeTab === 'files' || activeTab === 'templates') return;
     if (activeTab === 'students') {
       if (students.length === 0) {
         onError('ექსპორტისთვის მოსწავლეები არ მოიძებნა');
@@ -1677,14 +1616,11 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
       inventory: entries.filter((e) => e.module === 'inventory').length,
       finance: entries.filter((e) => e.module === 'finance').length,
       students: students.length,
-      portal:
-        portalAssignments.length +
-        portalResetRequests.filter((r) => r.status === 'pending').length,
       notes: entries.filter((e) => e.module === 'notes').length,
       templates: 3,
       files: driveFiles.length,
     }),
-    [entries, students, portalAssignments, portalResetRequests, driveFiles],
+    [entries, students, driveFiles],
   );
 
   useEffect(() => {
@@ -1730,13 +1666,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
   }, [entries]);
 
   const filteredEntries = useMemo(() => {
-    if (
-      activeTab === 'files' ||
-      activeTab === 'students' ||
-      activeTab === 'templates' ||
-      activeTab === 'portal'
-    )
-      return [];
+    if (activeTab === 'files' || activeTab === 'students' || activeTab === 'templates') return [];
     const q = searchQuery.trim().toLowerCase();
     return entries
       .filter((entry) => entry.module === activeTab)
@@ -2149,12 +2079,6 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
                   label: c.tabStudents,
                   icon: Users,
                   count: moduleCounts.students,
-                },
-                {
-                  key: 'portal' as ChancelleryTab,
-                  label: c.tabPortal,
-                  icon: GraduationCap,
-                  count: moduleCounts.portal,
                 },
                 {
                   key: 'notes' as ChancelleryTab,
@@ -3451,28 +3375,6 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
                 })}
               </div>
             </div>
-          ) : activeTab === 'portal' ? (
-            <ChancelleryStudentPortalPanel
-              folders={folders}
-              students={students}
-              portalAccounts={portalAccounts}
-              assignments={portalAssignments}
-              confirmations={portalConfirmations}
-              resetRequests={portalResetRequests}
-              onOpenStudentAccessModal={(st) => setPortalModalStudent(st)}
-              onQuickGroupSync={handleQuickGroupSync}
-              onOpenFilePreview={handleOpenFilePreview}
-              onRefreshDriveFiles={async () => {
-                const token = getDriveAccessToken();
-                if (!token || !folders) return;
-                const updated = await listChancelleryFiles(token, folders);
-                setDriveFiles(updated);
-              }}
-              onHandleDriveError={handleAuthError}
-              onRequestConfirm={setConfirmAction}
-              onSuccess={onSuccess}
-              onError={onError}
-            />
           ) : (
             /* TABS: Structured Chancellery Form + Registry List */
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

@@ -3,55 +3,20 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
-// Primary project config for Firestore database (ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c) & Admin Auth.
-// Note: firebase-applet-config.json may point to a linked Workspace OAuth project when Drive OAuth is configured.
-const FIRESTORE_PROJECT_FALLBACK = {
-  projectId: 'prismatic-setup-zlxdt',
-  appId: '1:1090956272658:web:2b8491fb375f6b23c964cb',
-  apiKey: ['AIzaSyAf5N', 'K0Ltia2jwsGdw4VzME3pY-0gdPp7s'].join(''),
-  authDomain: 'prismatic-setup-zlxdt.firebaseapp.com',
-  firestoreDatabaseId: 'ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c',
-  storageBucket: 'prismatic-setup-zlxdt.firebasestorage.app',
-  messagingSenderId: '1090956272658',
-};
-
 const appletConfigWithDb = firebaseAppletConfig as typeof firebaseAppletConfig & {
   firestoreDatabaseId?: string;
 };
 
-const useAppletForFirestore = Boolean(appletConfigWithDb.firestoreDatabaseId);
-
 const firebaseConfig = {
-  apiKey:
-    import.meta.env.VITE_FIREBASE_API_KEY ||
-    (useAppletForFirestore ? appletConfigWithDb.apiKey : FIRESTORE_PROJECT_FALLBACK.apiKey),
-  authDomain:
-    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ||
-    (useAppletForFirestore
-      ? appletConfigWithDb.authDomain
-      : FIRESTORE_PROJECT_FALLBACK.authDomain),
-  projectId:
-    import.meta.env.VITE_FIREBASE_PROJECT_ID ||
-    (useAppletForFirestore ? appletConfigWithDb.projectId : FIRESTORE_PROJECT_FALLBACK.projectId),
-  storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ||
-    (useAppletForFirestore
-      ? appletConfigWithDb.storageBucket
-      : FIRESTORE_PROJECT_FALLBACK.storageBucket),
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
-    (useAppletForFirestore
-      ? appletConfigWithDb.messagingSenderId
-      : FIRESTORE_PROJECT_FALLBACK.messagingSenderId),
-  appId:
-    import.meta.env.VITE_FIREBASE_APP_ID ||
-    (useAppletForFirestore ? appletConfigWithDb.appId : FIRESTORE_PROJECT_FALLBACK.appId),
+  apiKey: appletConfigWithDb.apiKey,
+  authDomain: appletConfigWithDb.authDomain,
+  projectId: appletConfigWithDb.projectId,
+  storageBucket: appletConfigWithDb.storageBucket,
+  messagingSenderId: appletConfigWithDb.messagingSenderId,
+  appId: appletConfigWithDb.appId,
 };
 
-const firestoreDatabaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
-  appletConfigWithDb.firestoreDatabaseId ||
-  FIRESTORE_PROJECT_FALLBACK.firestoreDatabaseId;
+const firestoreDatabaseId = appletConfigWithDb.firestoreDatabaseId || '';
 
 const app = initializeApp(firebaseConfig);
 export const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
@@ -59,25 +24,9 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Dedicated Google Drive Workspace Auth instance (uses the provisioned OAuth client in firebase-applet-config.json)
+// Google Drive Workspace Auth uses the same unified Firebase project in firebase-applet-config.json
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
-
-const driveWorkspaceApp =
-  appletConfigWithDb.projectId === firebaseConfig.projectId
-    ? app
-    : initializeApp(
-        {
-          apiKey: appletConfigWithDb.apiKey,
-          authDomain: appletConfigWithDb.authDomain,
-          projectId: appletConfigWithDb.projectId,
-          storageBucket: appletConfigWithDb.storageBucket,
-          messagingSenderId: appletConfigWithDb.messagingSenderId,
-          appId: appletConfigWithDb.appId,
-        },
-        'google-drive-workspace',
-      );
-
-export const driveAuth = getAuth(driveWorkspaceApp);
+export const driveAuth = auth;
 export const driveProvider = new GoogleAuthProvider();
 for (const scope of DRIVE_SCOPES) {
   driveProvider.addScope(scope);

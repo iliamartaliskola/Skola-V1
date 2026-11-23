@@ -5,20 +5,26 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Download,
   Eye,
   EyeOff,
   ExternalLink,
   FileText,
   GraduationCap,
   KeyRound,
+  Loader2,
   LogOut,
   MailQuestion,
   MessageSquare,
+  MoreVertical,
   Presentation,
   RefreshCw,
   Send,
+  Share,
   ShieldCheck,
+  Smartphone,
   Users,
+  X,
 } from 'lucide-react';
 import {
   StudentAssignment,
@@ -30,11 +36,16 @@ import {
 import {
   authenticateStudentPortal,
   changeStudentPortalPassword,
+  clearStudentPortalSession,
   confirmStudentAssignment,
   fetchStudentPortalAssignments,
+  hasSavedStudentPortalSession,
+  restoreStudentPortalSession,
+  saveStudentPortalSession,
   submitStudentPasswordResetRequest,
 } from '../services/studentPortalService';
 import { buildDrivePreviewEmbedUrl } from '../services/driveChancelleryService';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { formatFirestoreUiError } from '../utils/firestoreErrors';
 import { IMAGES } from '../data/initialContent';
 
@@ -42,6 +53,8 @@ interface StudentPortalPageProps {
   onBackHome: () => void;
   onShowToast?: (type: 'success' | 'error' | 'info', message: string) => void;
 }
+
+const INSTALL_BANNER_DISMISSED_KEY = 'ilia_student_pwa_banner_dismissed_v1';
 
 const ASSIGNMENT_TYPE_META: Record<
   StudentAssignmentType,
@@ -105,8 +118,21 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
   onBackHome,
   onShowToast,
 }) => {
-  // Active student session strictly in React state (never stored in browser storage)
   const [account, setAccount] = useState<StudentPortalAccount | null>(null);
+  const [restoringSession, setRestoringSession] = useState(() => hasSavedStudentPortalSession());
+  const [rememberMe, setRememberMe] = useState(true);
+
+  // PWA Install State (scoped specifically for /moswavle standalone app)
+  const { isInstallable, isStandalone, isIOS, isAndroid, promptManifestHref, install } =
+    usePWAInstall();
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(INSTALL_BANNER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Login / Reset state
   const [authTab, setAuthTab] = useState<'login' | 'forgot'>('login');
@@ -143,6 +169,29 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
   const [confirmNewPwd, setConfirmNewPwd] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
+
+  // Restore saved "Remember Me" student session on initial load
+  useEffect(() => {
+    let active = true;
+    if (!hasSavedStudentPortalSession()) {
+      setRestoringSession(false);
+      return;
+    }
+    void restoreStudentPortalSession()
+      .then((restored) => {
+        if (!active || !restored) return;
+        setAccount(restored);
+        if (restored.mustChangePassword) {
+          setShowChangePassword(true);
+        }
+      })
+      .finally(() => {
+        if (active) setRestoringSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadAssignments = useCallback(
     async (activeAccount: StudentPortalAccount) => {
@@ -187,12 +236,40 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
     }
   }, [selectedAssignment, confirmationsMap]);
 
+  const canDirectInstallStudentApp =
+    isInstallable && promptManifestHref === '/student-manifest.webmanifest';
+
+  const handleInstallClick = async () => {
+    if (canDirectInstallStudentApp) {
+      const accepted = await install();
+      if (accepted) {
+        onShowToast?.('success', 'მოსწავლის პორტალი დაყენდა თქვენს მოწყობილობაზე!');
+      }
+      return;
+    }
+    setShowInstallGuide(true);
+  };
+
+  const dismissInstallBanner = () => {
+    setInstallBannerDismissed(true);
+    try {
+      window.localStorage.setItem(INSTALL_BANNER_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setAuthLoading(true);
     try {
       const session = await authenticateStudentPortal(loginUsername, loginPassword);
+      if (rememberMe) {
+        await saveStudentPortalSession(session.account);
+      } else {
+        clearStudentPortalSession();
+      }
       setAccount(session.account);
       setLoginPassword('');
       if (session.account.mustChangePassword) {
@@ -249,6 +326,9 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
         currentPassword: currentPwd,
         newPassword: newPwd,
       });
+      if (rememberMe || hasSavedStudentPortalSession()) {
+        await saveStudentPortalSession(updated);
+      }
       setAccount(updated);
       setCurrentPwd('');
       setNewPwd('');
@@ -293,6 +373,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
   };
 
   const handleLogout = () => {
+    clearStudentPortalSession();
     setAccount(null);
     setSelectedAssignmentId(null);
     setShowChangePassword(false);
@@ -316,22 +397,30 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
     return assignments;
   }, [assignments, confirmationsMap, feedFilter]);
 
+  const needReloadForCleanStudentPrompt =
+    !isStandalone &&
+    !canDirectInstallStudentApp &&
+    isInstallable &&
+    promptManifestHref !== '/student-manifest.webmanifest';
+
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#FBF9F5] text-[#1C1917] pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur border-b border-[#E5DDD0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur border-b border-[#E5DDD0] pt-[env(safe-area-inset-top)]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 min-h-[64px] py-2 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onBackHome}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors shrink-0 cursor-pointer"
+              title="მთავარ გვერდზე"
+              aria-label="მთავარ გვერდზე"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">მთავარ გვერდზე</span>
             </button>
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-white border border-[#C58B17]/70 overflow-hidden shrink-0 hidden sm:flex items-center justify-center">
+              <div className="w-9 h-9 rounded-full bg-white border border-[#C58B17]/70 overflow-hidden shrink-0 flex items-center justify-center">
                 <img
                   src={IMAGES.schoolCrest}
                   alt="ილია მართლის სკოლა"
@@ -340,58 +429,127 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                 />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wider font-semibold text-[#8B1E24] truncate">
+                <p className="text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold text-[#8B1E24] truncate">
                   ილია მართლის სკოლა
                 </p>
-                <h1 className="font-display text-base sm:text-lg font-bold text-[#1C1917] truncate">
-                  მოსწავლის გვერდი
+                <h1 className="font-display text-sm sm:text-lg font-bold text-[#1C1917] truncate leading-tight">
+                  მოსწავლის პორტალი
                 </h1>
               </div>
             </div>
           </div>
 
-          {account && (
-            <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {!isStandalone && (
               <button
                 type="button"
-                onClick={() => void loadAssignments(account)}
-                disabled={loadingFeed}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-medium text-[#57534E] transition-colors"
-                title="განახლება"
+                onClick={() => void handleInstallClick()}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#8B1E24]/30 bg-white hover:bg-[#FDF2F2] text-xs font-semibold text-[#8B1E24] transition-colors cursor-pointer"
+                title="პორტალის დაყენება ტელეფონზე ან პლანშეტზე"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">განახლება</span>
+                {canDirectInstallStudentApp ? (
+                  <Download className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                )}
+                <span className="hidden xs:inline sm:inline">
+                  {canDirectInstallStudentApp ? 'აპად დაყენება' : 'დაყენება'}
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPwdError(null);
-                  setShowChangePassword(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-[#8B1E24]" />
-                <span className="hidden sm:inline">პაროლის შეცვლა</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold transition-colors"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>გასვლა</span>
-              </button>
-            </div>
-          )}
+            )}
+
+            {account && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void loadAssignments(account)}
+                  disabled={loadingFeed}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-medium text-[#57534E] transition-colors cursor-pointer"
+                  title="განახლება"
+                  aria-label="განახლება"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loadingFeed ? 'animate-spin' : ''}`} />
+                  <span className="hidden md:inline">განახლება</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPwdError(null);
+                    setShowChangePassword(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E5DDD0] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors cursor-pointer"
+                  title="პაროლის შეცვლა"
+                  aria-label="პაროლის შეცვლა"
+                >
+                  <KeyRound className="w-4 h-4 text-[#8B1E24]" />
+                  <span className="hidden md:inline">პაროლის შეცვლა</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  title="გასვლა"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span className="hidden sm:inline">გასვლა</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
       {/* Main */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        {!account ? (
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10">
+        {/* Optional Standalone App Install Callout on Phone/Tablet Browsers */}
+        {!isStandalone && !installBannerDismissed && !restoringSession && (
+          <div className="mb-5 rounded-2xl bg-white border border-[#E5DDD0] p-3.5 sm:p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#8B1E24]/10 text-[#8B1E24] flex items-center justify-center shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-[#1C1917]">
+                  დააყენეთ მოსწავლის პორტალი ცალკე აპლიკაციად
+                </p>
+                <p className="text-[11px] sm:text-xs text-[#57534E] leading-relaxed">
+                  სმარტფონის ან პლანშეტის ეკრანიდან ერთი შეხებით გახსნით დავალებებს, ბრაუზერის გარეშე.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+              <button
+                type="button"
+                onClick={() => void handleInstallClick()}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{canDirectInstallStudentApp ? 'დაყენება ახლავე' : 'როგორ დავაყენო'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={dismissInstallBanner}
+                aria-label="დამალვა"
+                className="w-10 h-10 rounded-xl border border-[#E5DDD0] text-[#57534E] hover:text-[#1C1917] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {restoringSession && !account ? (
+          <div className="max-w-md mx-auto my-8 bg-white rounded-2xl border border-[#E5DDD0] p-8 sm:p-10 text-center space-y-3 shadow-xs">
+            <Loader2 className="w-8 h-8 animate-spin text-[#8B1E24] mx-auto" />
+            <p className="font-display text-lg font-semibold text-[#1C1917]">
+              იტვირთება მოსწავლის პორტალი...
+            </p>
+            <p className="text-xs text-[#57534E]">მოწმდება შენახული ავტორიზაცია</p>
+          </div>
+        ) : !account ? (
           <div className="max-w-md mx-auto">
             <div className="bg-white rounded-2xl border border-[#E5DDD0] shadow-xs overflow-hidden">
-              <div className="p-6 sm:p-8 border-b border-[#E5DDD0] bg-[#F4EFE6]/60">
+              <div className="p-5 sm:p-8 border-b border-[#E5DDD0] bg-[#F4EFE6]/60">
                 <div className="w-11 h-11 rounded-xl bg-[#8B1E24] text-white flex items-center justify-center mb-4">
                   <GraduationCap className="w-5 h-5" />
                 </div>
@@ -410,7 +568,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                       setAuthTab('login');
                       setAuthError(null);
                     }}
-                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[42px] py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       authTab === 'login'
                         ? 'bg-white text-[#8B1E24] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -424,7 +582,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                       setAuthTab('forgot');
                       setAuthError(null);
                     }}
-                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[42px] py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       authTab === 'forgot'
                         ? 'bg-white text-[#8B1E24] shadow-xs'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -435,7 +593,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                 </div>
               </div>
 
-              <div className="p-6 sm:p-8">
+              <div className="p-5 sm:p-8">
                 {authError && (
                   <div className="mb-4 p-3 rounded-xl bg-[#FDF2F2] border border-[#F5C2C4] text-xs text-[#8B1E24] font-medium">
                     {authError}
@@ -452,10 +610,12 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                         type="text"
                         required
                         autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         value={loginUsername}
                         onChange={(e) => setLoginUsername(e.target.value)}
                         placeholder="მაგ: nino.beridze"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-sm"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-base sm:text-sm"
                       />
                     </div>
 
@@ -471,12 +631,12 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                           value={loginPassword}
                           onChange={(e) => setLoginPassword(e.target.value)}
                           placeholder="შეიყვანეთ პაროლი"
-                          className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-sm"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 pr-12 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-base sm:text-sm"
                         />
                         <button
                           type="button"
                           onClick={() => setShowLoginPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#57534E] hover:text-[#1C1917]"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1C1917] cursor-pointer"
                           aria-label="პაროლის ჩვენება"
                         >
                           {showLoginPassword ? (
@@ -488,10 +648,28 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                       </div>
                     </div>
 
+                    <label className="flex items-start gap-3 min-h-[44px] p-3 rounded-xl bg-[#FBF9F5] border border-[#E5DDD0] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#8B1E24] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <span className="block text-xs font-semibold text-[#1C1917]">
+                          დამიმახსოვრე ამ მოწყობილობაზე
+                        </span>
+                        <span className="block text-[11px] text-[#57534E] mt-0.5">
+                          გვერდის გადატვირთვისას ან აპლიკაციის გახსნისას ხელახალი შესვლა აღარ
+                          დაგჭირდებათ
+                        </span>
+                      </div>
+                    </label>
+
                     <button
                       type="submit"
                       disabled={authLoading}
-                      className="w-full py-3 px-4 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4" />
                       <span>{authLoading ? 'მოწმდება...' : 'პორტალში შესვლა'}</span>
@@ -517,10 +695,12 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                       <input
                         type="text"
                         required
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         value={forgotUsername}
                         onChange={(e) => setForgotUsername(e.target.value)}
                         placeholder="მაგ: nino.beridze"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-sm"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-base sm:text-sm"
                       />
                     </div>
 
@@ -534,14 +714,14 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                         value={forgotNote}
                         onChange={(e) => setForgotNote(e.target.value)}
                         placeholder="მაგ: მშობლის სახელი ან საკონტაქტო კომენტარი დროებითი პაროლის მისაღებად..."
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-sm resize-none"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-[#FBF9F5] focus:bg-white focus:border-[#8B1E24] focus:outline-none text-base sm:text-sm resize-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={forgotLoading}
-                      className="w-full py-3 px-4 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <MailQuestion className="w-4 h-4" />
                       <span>
@@ -556,7 +736,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
             </div>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             {/* Temporary Password Prompt Banner */}
             {account.mustChangePassword && (
               <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -575,7 +755,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowChangePassword(true)}
-                  className="px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-semibold shrink-0"
+                  className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-semibold shrink-0 cursor-pointer"
                 >
                   პაროლის შეცვლა
                 </button>
@@ -583,17 +763,17 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
             )}
 
             {/* Student Summary Header */}
-            <div className="bg-white rounded-2xl border border-[#E5DDD0] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl border border-[#E5DDD0] p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="font-display text-2xl font-bold text-[#1C1917]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917]">
                     {account.displayName}
                   </h2>
                   <span className="text-xs font-mono text-[#57534E] bg-[#F4EFE6] px-2.5 py-0.5 rounded-md border border-[#E5DDD0]">
                     @{account.username}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-[#57534E]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs text-[#57534E]">
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-[#8B1E24]" />
                     <strong>ჯგუფი:</strong> {account.groupName || 'ჯგუფი არ არის მინიჭებული'}
@@ -612,14 +792,14 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
               </div>
 
               {!selectedAssignment && (
-                <div className="flex flex-wrap gap-1.5 p-1 bg-[#F4EFE6] rounded-xl border border-[#E5DDD0]">
+                <div className="grid grid-cols-3 sm:inline-flex gap-1 p-1 bg-[#F4EFE6] rounded-xl border border-[#E5DDD0] w-full md:w-auto">
                   {(
                     [
                       { key: 'all', label: `ყველა (${assignments.length})` },
                       { key: 'pending', label: `ახალი (${pendingCount})` },
                       {
                         key: 'confirmed',
-                        label: `დადასტურებული (${assignments.length - pendingCount})`,
+                        label: `შესრულ. (${assignments.length - pendingCount})`,
                       },
                     ] as const
                   ).map((tab) => (
@@ -627,7 +807,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                       key={tab.key}
                       type="button"
                       onClick={() => setFeedFilter(tab.key)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer truncate ${
                         feedFilter === tab.key
                           ? 'bg-white text-[#8B1E24] shadow-xs'
                           : 'text-[#57534E] hover:text-[#1C1917]'
@@ -643,17 +823,17 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
             {/* Full In-App Reader View */}
             {selectedAssignment ? (
               <div className="bg-white rounded-2xl border border-[#E5DDD0] overflow-hidden shadow-xs">
-                <div className="p-5 sm:p-6 border-b border-[#E5DDD0] bg-[#F4EFE6]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="p-4 sm:p-6 border-b border-[#E5DDD0] bg-[#F4EFE6]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setSelectedAssignmentId(null)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8B1E24] hover:underline self-start"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg bg-white border border-[#E5DDD0] text-xs font-semibold text-[#8B1E24] hover:border-[#8B1E24] self-start cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <ArrowLeft className="w-4 h-4" />
                     <span>ყველა მასალაზე დაბრუნება</span>
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-[#57534E]">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-[#57534E]">
                     <span>{getScopeLabel(selectedAssignment)}</span>
                     <span>·</span>
                     <span>{selectedAssignment.authorName}</span>
@@ -668,7 +848,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 sm:p-8 space-y-6">
+                <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
                   <div>
                     <p className="text-xs font-semibold text-[#8B1E24] uppercase tracking-wider mb-1.5">
                       {ASSIGNMENT_TYPE_META[selectedAssignment.assignmentType].label}
@@ -676,7 +856,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                         ? ` · ${formatDateKa(selectedAssignment.createdAt)}`
                         : ''}
                     </p>
-                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
+                    <h2 className="font-display text-xl sm:text-3xl font-bold text-[#1C1917] leading-snug">
                       {selectedAssignment.title}
                     </h2>
                   </div>
@@ -690,20 +870,22 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                   {/* Embedded Drive File Viewer */}
                   {selectedAssignment.driveFileId && (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
-                          <FileText className="w-4 h-4 text-[#8B1E24]" />
-                          <span>{selectedAssignment.driveFileName || 'მიმაგრებული მასალა'}</span>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917] min-w-0">
+                          <FileText className="w-4 h-4 text-[#8B1E24] shrink-0" />
+                          <span className="truncate">
+                            {selectedAssignment.driveFileName || 'მიმაგრებული მასალა'}
+                          </span>
                         </div>
                         {selectedAssignment.driveWebViewLink && (
                           <a
                             href={selectedAssignment.driveWebViewLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#1C1917] transition-colors w-full sm:w-auto"
                           >
                             <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
-                            <span>გახსნა ცალკე ფანჯარაში</span>
+                            <span>გახსნა ცალკე ფანჯარაში / Drive-ში</span>
                           </a>
                         )}
                       </div>
@@ -715,20 +897,20 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                             selectedAssignment.driveMimeType,
                           )}
                           title={selectedAssignment.driveFileName || selectedAssignment.title}
-                          className="w-full h-[68vh] min-h-[460px] bg-white"
+                          className="w-full h-[52dvh] sm:h-[62dvh] lg:h-[68vh] min-h-[320px] sm:min-h-[440px] bg-white"
                           allow="autoplay"
                         />
                       </div>
                       <p className="text-[11px] text-[#57534E]">
-                        თუ დოკუმენტი პირდაპირ ფანჯარაში არ იტვირთება, გამოიყენეთ ზედა ღილაკი
-                        „გახსნა ცალკე ფანჯარაში“.
+                        თუ მობილურზე დოკუმენტი პირდაპირ ფანჯარაში არ იტვირთება, გამოიყენეთ ზედა
+                        ღილაკი „გახსნა ცალკე ფანჯარაში / Drive-ში“.
                       </p>
                     </div>
                   )}
 
                   {/* Bottom Confirmation Box */}
-                  <div className="pt-6 border-t border-[#E5DDD0]">
-                    <div className="rounded-2xl border border-[#D6CCB9] bg-[#F4EFE6]/60 p-5 sm:p-6 space-y-4">
+                  <div className="pt-5 sm:pt-6 border-t border-[#E5DDD0]">
+                    <div className="rounded-2xl border border-[#D6CCB9] bg-[#F4EFE6]/60 p-4 sm:p-6 space-y-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                           <h3 className="font-display text-lg font-bold text-[#1C1917]">
@@ -764,16 +946,16 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                           value={studentNoteInput}
                           onChange={(e) => setStudentNoteInput(e.target.value)}
                           placeholder="მაგ: წავიკითხე ტექსტი, დავალება შესრულებულია..."
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-white focus:border-[#8B1E24] focus:outline-none text-sm resize-none"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CCB9] bg-white focus:border-[#8B1E24] focus:outline-none text-base sm:text-sm resize-none"
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                         <button
                           type="button"
                           disabled={confirmingStatus !== null}
                           onClick={() => void handleConfirmAssignment('acknowledged')}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#8B1E24] bg-white hover:bg-[#FDF2F2] text-[#8B1E24] text-xs font-semibold transition-colors disabled:opacity-60"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-[#8B1E24] bg-white hover:bg-[#FDF2F2] text-[#8B1E24] text-xs sm:text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           <span>
@@ -787,7 +969,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                           type="button"
                           disabled={confirmingStatus !== null}
                           onClick={() => void handleConfirmAssignment('completed')}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold transition-colors disabled:opacity-60"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                         >
                           <Send className="w-4 h-4" />
                           <span>
@@ -806,7 +988,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                 იტვირთება დავალებები და მასალები...
               </div>
             ) : filteredAssignments.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#E5DDD0] p-12 text-center space-y-2">
+              <div className="bg-white rounded-2xl border border-[#E5DDD0] p-10 sm:p-12 text-center space-y-2">
                 <BookOpen className="w-8 h-8 text-[#C58B17] mx-auto" />
                 <p className="font-display text-lg font-semibold text-[#1C1917]">
                   ამ განყოფილებაში მასალები ჯერ არ არის
@@ -817,7 +999,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                 {filteredAssignments.map((item) => {
                   const TypeIcon = ASSIGNMENT_TYPE_META[item.assignmentType].icon;
                   const conf = confirmationsMap[item.id];
@@ -825,7 +1007,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                     <article
                       key={item.id}
                       onClick={() => setSelectedAssignmentId(item.id)}
-                      className="bg-white rounded-2xl border border-[#E5DDD0] hover:border-[#8B1E24] p-5 cursor-pointer transition-colors flex flex-col justify-between gap-4"
+                      className="bg-white rounded-2xl border border-[#E5DDD0] hover:border-[#8B1E24] active:scale-[0.99] p-4 sm:p-5 cursor-pointer transition-all flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
@@ -847,7 +1029,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                         </div>
 
                         <div>
-                          <h3 className="font-display text-lg font-bold text-[#1C1917]">
+                          <h3 className="font-display text-lg font-bold text-[#1C1917] leading-snug">
                             {item.title}
                           </h3>
                           {item.message && (
@@ -880,16 +1062,125 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
         )}
       </main>
 
+      {/* Mobile/Tablet App Install Guide Modal */}
+      {showInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="bg-white border-t sm:border border-[#E5DDD0] rounded-t-2xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[90dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#8B1E24]/10 text-[#8B1E24] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#1C1917]">
+                    მოსწავლის პორტალის დაყენება
+                  </h3>
+                  <p className="text-[11px] text-[#57534E]">ცალკე აპლიკაცია ტელეფონსა და პლანშეტზე</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#57534E] hover:bg-[#F3EDE2] cursor-pointer"
+                aria-label="დახურვა"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {needReloadForCleanStudentPrompt && (
+              <div className="p-3.5 rounded-xl bg-[#FBF3E0] border border-[#C58B17]/40 space-y-2.5 text-xs text-[#1C1917]">
+                <p className="font-semibold">
+                  სწორი აპლიკაციის დასაყენებლად განაახლეთ პორტალის მისამართი:
+                </p>
+                <p className="text-[11px] text-[#57534E]">
+                  პირდაპირ <span className="font-mono">/moswavle</span>-დან ჩატვირთვისას დაყენდება
+                  მხოლოდ მოსწავლის პორტალი და არა სკოლის მთავარი საიტი.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.href = '/moswavle';
+                  }}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white font-semibold text-xs cursor-pointer"
+                >
+                  პორტალის ხელახლა გახსნა ინსტალაციისთვის
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-3 text-xs sm:text-sm text-[#1C1917]">
+              {isIOS ? (
+                <div className="p-4 rounded-xl bg-[#FBF9F5] border border-[#E5DDD0] space-y-2.5">
+                  <p className="font-bold flex items-center gap-2 text-[#8B1E24]">
+                    <Share className="w-4 h-4" />
+                    <span>iPhone / iPad (Safari):</span>
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    1. დარწმუნდით, რომ გახსნილი გაქვთ <strong>Safari</strong>-ში მისამართი{' '}
+                    <span className="font-mono text-[#1C1917]">/moswavle</span>.
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    2. დააჭირეთ ქვედა (ან ზედა) პანელზე გაზიარების ღილაკს{' '}
+                    <strong>Share (↑)</strong>.
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    3. აირჩიეთ <strong>Add to Home Screen</strong> (ეკრანზე დამატება) და დააჭირეთ{' '}
+                    <strong>Add</strong>.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-[#FBF9F5] border border-[#E5DDD0] space-y-2.5">
+                  <p className="font-bold flex items-center gap-2 text-[#8B1E24]">
+                    <MoreVertical className="w-4 h-4" />
+                    <span>
+                      {isAndroid ? 'Android (Chrome / Samsung):' : 'Chrome / Edge ბრაუზერი:'}
+                    </span>
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    1. ბრაუზერის ზედა მარჯვენა კუთხეში დააჭირეთ მენიუს (<strong>⋮</strong>).
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    2. აირჩიეთ <strong>„აპის ინსტალაცია“</strong> (Install app) ან{' '}
+                    <strong>„მთავარ ეკრანზე დამატება“</strong> (Add to Home screen).
+                  </p>
+                  <p className="text-xs text-[#57534E] leading-relaxed">
+                    3. მთავარ ეკრანზე გაჩნდება ხატულა <strong>„პორტალი“</strong> და პირდაპირ
+                    მოსწავლის გვერდზე შევა.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#8B1E24] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              გასაგებია
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Change Password Modal */}
       {showChangePassword && account && (
-        <div className="fixed inset-0 z-50 bg-[#1C1917]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E5DDD0] max-w-md w-full p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-[#1C1917]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#E5DDD0] max-w-md w-full p-5 sm:p-6 space-y-4 shadow-xl max-h-[92dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-xl font-bold text-[#1C1917]">პაროლის შეცვლა</h3>
               <button
                 type="button"
                 onClick={() => setShowChangePassword(false)}
-                className="text-xs font-semibold text-[#57534E] hover:text-[#1C1917]"
+                className="min-h-[38px] px-3 rounded-lg text-xs font-semibold text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3EDE2] cursor-pointer"
               >
                 დახურვა
               </button>
@@ -911,7 +1202,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                   required
                   value={currentPwd}
                   onChange={(e) => setCurrentPwd(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-sm focus:border-[#8B1E24] focus:outline-none"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-base sm:text-sm focus:border-[#8B1E24] focus:outline-none"
                 />
               </div>
 
@@ -925,7 +1216,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                   minLength={6}
                   value={newPwd}
                   onChange={(e) => setNewPwd(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-sm focus:border-[#8B1E24] focus:outline-none"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-base sm:text-sm focus:border-[#8B1E24] focus:outline-none"
                 />
               </div>
 
@@ -939,22 +1230,22 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
                   minLength={6}
                   value={confirmNewPwd}
                   onChange={(e) => setConfirmNewPwd(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-sm focus:border-[#8B1E24] focus:outline-none"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D6CCB9] text-base sm:text-sm focus:border-[#8B1E24] focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowChangePassword(false)}
-                  className="px-4 py-2 rounded-xl border border-[#D6CCB9] text-xs font-semibold text-[#57534E]"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl border border-[#D6CCB9] text-xs font-semibold text-[#57534E] cursor-pointer"
                 >
                   გაუქმება
                 </button>
                 <button
                   type="submit"
                   disabled={changingPwd}
-                  className="px-4 py-2 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold disabled:opacity-60"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
                   {changingPwd ? 'ინახება...' : 'ახალი პაროლის შენახვა'}
                 </button>

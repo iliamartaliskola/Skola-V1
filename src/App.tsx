@@ -363,6 +363,19 @@ function SchoolPlatform() {
     };
   }, [syncStateFromLocation]);
 
+  useEffect(() => {
+    const isStudentView = pageView === 'student';
+    const targetManifest = isStudentView ? '/student-manifest.webmanifest' : '/manifest.webmanifest';
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (manifestLink && manifestLink.getAttribute('href') !== targetManifest) {
+      manifestLink.setAttribute('href', targetManifest);
+    }
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appleTitle) {
+      appleTitle.setAttribute('content', isStudentView ? 'პორტალი' : 'ილია მართალი');
+    }
+  }, [pageView]);
+
   const gaMeasurementId = resolveGaMeasurementId(settings.gaMeasurementId);
 
   // Sync dynamic SEO meta tags, OpenGraph, canonical URL, and Schema.org JSON-LD
@@ -806,21 +819,26 @@ function SchoolPlatform() {
   };
 
   const isLibraryOrMaterialsView = pageView === 'library' || pageView === 'materials';
+  const isStudentPortalView = pageView === 'student';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-x-hidden">
-      <AnnouncementBanner
-        lang={lang}
-        settings={settings}
-        onNavigateInternal={handleAnnouncementInternalNav}
-      />
+      {!isStudentPortalView && (
+        <AnnouncementBanner
+          lang={lang}
+          settings={settings}
+          onNavigateInternal={handleAnnouncementInternalNav}
+        />
+      )}
 
-      <Header
-        lang={lang}
-        registrationOpen={settings.registrationOpen}
-        onNavigate={scrollToSection}
-        onGoHome={() => openPageView('home')}
-      />
+      {!isStudentPortalView && (
+        <Header
+          lang={lang}
+          registrationOpen={settings.registrationOpen}
+          onNavigate={scrollToSection}
+          onGoHome={() => openPageView('home')}
+        />
+      )}
 
       {isLibraryOrMaterialsView ? (
         <main className="flex-1 flex flex-col">
@@ -980,18 +998,20 @@ function SchoolPlatform() {
         </main>
       )}
 
-      <Footer
-        lang={lang}
-        settings={settings}
-        onNavigate={scrollToSection}
-        onOpenAbout={() => openPageView('about')}
-        onOpenProjects={() => openPageView('projects')}
-        onOpenLibrary={() => openPageView('library')}
-        onOpenBlog={() => openPageView('blog')}
-        onOpenStudentPortal={() => openPageView('student')}
-        onOpenPrivacy={() => openPageView('privacy')}
-        onOpenTerms={() => openPageView('terms')}
-      />
+      {!isStudentPortalView && (
+        <Footer
+          lang={lang}
+          settings={settings}
+          onNavigate={scrollToSection}
+          onOpenAbout={() => openPageView('about')}
+          onOpenProjects={() => openPageView('projects')}
+          onOpenLibrary={() => openPageView('library')}
+          onOpenBlog={() => openPageView('blog')}
+          onOpenStudentPortal={() => openPageView('student')}
+          onOpenPrivacy={() => openPageView('privacy')}
+          onOpenTerms={() => openPageView('terms')}
+        />
+      )}
 
       <BlogReaderModal
         lang={lang}

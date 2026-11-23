@@ -354,41 +354,52 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
       aria-label="მოსწავლის პორტალის მართვა"
     >
       {/* Top Bar */}
-      <header className="bg-white border-b border-[#E5DDD0] px-4 sm:px-6 lg:px-8 py-3 shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-[#8B1E24]/10 flex items-center justify-center text-[#8B1E24] shrink-0">
-              <GraduationCap className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-base sm:text-xl font-semibold text-[#1C1917] truncate">
-                  მოსწავლის პორტალის მართვა
-                </h1>
-                <span className="hidden md:inline-block text-[11px] font-mono px-2 py-0.5 rounded bg-[#F3EDE2] text-[#57534E] border border-[#E5DDD0]">
-                  /mmartveli/moswavle
-                </span>
+      <header className="bg-white border-b border-[#E5DDD0] px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3 shrink-0 pt-[max(0.625rem,env(safe-area-inset-top))]">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#8B1E24]/10 flex items-center justify-center text-[#8B1E24] shrink-0">
+                <GraduationCap className="w-5 h-5" />
               </div>
-              <p className="text-xs text-[#57534E] truncate hidden sm:block">
-                საშინაო დავალებები, პრეზენტაციები, ჯგუფები და მოსწავლეთა უკუკავშირი
-              </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="font-display text-base sm:text-xl font-semibold text-[#1C1917] truncate">
+                    მოსწავლის პორტალის მართვა
+                  </h1>
+                  <span className="hidden md:inline-block text-[11px] font-mono px-2 py-0.5 rounded bg-[#F3EDE2] text-[#57534E] border border-[#E5DDD0]">
+                    /mmartveli/moswavle
+                  </span>
+                </div>
+                <p className="text-xs text-[#57534E] truncate hidden sm:block">
+                  საშინაო დავალებები, პრეზენტაციები, ჯგუფები და მოსწავლეთა უკუკავშირი
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onBackToSite}
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#8B1E24] transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>საიტი</span>
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap">
             <button
               type="button"
               onClick={onOpenPublicStudentPortal}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5 text-[#8B1E24]" />
-              <span>მოსწავლის ხედი (/moswavle)</span>
+              <span>მოსწავლის ხედი</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenKancelaria}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Briefcase className="w-3.5 h-3.5 text-[#8B1E24]" />
               <span>კანცელარია</span>
@@ -397,7 +408,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
             <button
               type="button"
               onClick={onOpenAdminPanel}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EDE2] hover:bg-[#EAE1D2] border border-[#E5DDD0] text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Settings className="w-3.5 h-3.5 text-[#8B1E24]" />
               <span>სამართავი პანელი</span>
@@ -407,7 +418,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[#1C1917] rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{t.adminSignOutBtn}</span>
@@ -417,7 +428,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
             <button
               type="button"
               onClick={onBackToSite}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#8B1E24] transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#1C1917] hover:bg-[#8B1E24] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>საიტზე დაბრუნება</span>
@@ -570,8 +581,8 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
           {/* Main Content Area */}
           <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
             <div className="max-w-6xl mx-auto space-y-5 pb-10">
-              {/* Mobile Navigation */}
-              <nav className="lg:hidden flex flex-wrap gap-1.5 p-2 bg-white border border-[#E5DDD0] rounded-xl">
+              {/* Mobile & Tablet Navigation */}
+              <nav className="lg:hidden grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 bg-white border border-[#E5DDD0] rounded-xl">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.key;
@@ -580,14 +591,31 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
                       key={item.key}
                       type="button"
                       onClick={() => setActiveTab(item.key)}
-                      className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+                      className={`inline-flex items-center justify-between gap-1.5 min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
                         isActive
                           ? 'bg-[#8B1E24] text-white'
                           : 'bg-[#FBF9F5] text-[#57534E] border border-[#E5DDD0]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.key !== 'compose' && (
+                        <span
+                          className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
+                            item.hasAlert
+                              ? isActive
+                                ? 'bg-white text-[#8B1E24]'
+                                : 'bg-[#8B1E24] text-white'
+                              : isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-[#F3EDE2] text-[#57534E]'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

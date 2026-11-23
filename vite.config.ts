@@ -18,6 +18,7 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'student-manifest.webmanifest',
           'og-image.jpg',
           'robots.txt',
           'sitemap.xml',
@@ -96,6 +97,19 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Synchronously switch manifest and iOS app title when loaded directly on /moswavle
+      {
+        name: 'student-portal-manifest-switch',
+        enforce: 'post',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html) {
+            const switcherScript =
+              '<script>(function(){function s(){try{if(!/^\\/(moswavle|student)(\\/|$)/.test(window.location.pathname))return;var links=document.querySelectorAll(\'link[rel="manifest"]\');if(links.length>0){for(var i=0;i<links.length;i++){if(i===0){links[i].setAttribute(\'href\',\'/student-manifest.webmanifest\');}else{links[i].remove();}}}else{var l=document.createElement(\'link\');l.rel=\'manifest\';l.href=\'/student-manifest.webmanifest\';document.head.appendChild(l);}var a=document.querySelector(\'meta[name="apple-mobile-web-app-title"]\');if(a){a.setAttribute(\'content\',\'პორტალი\');}document.title=\'მოსწავლის პორტალი | ილია მართლის სკოლა\';}catch(e){}}s();if(document.readyState===\'loading\'){document.addEventListener(\'DOMContentLoaded\',s);}})();</script></head>';
+            return html.includes('</head>') ? html.replace('</head>', switcherScript) : html;
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

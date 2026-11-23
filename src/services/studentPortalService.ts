@@ -426,6 +426,115 @@ export async function deleteStudentResetRequest(requestId: string): Promise<void
 // Student Operations (Public /moswavle Portal)
 // ============================================================================
 
+export interface StudentPortalSession {
+  account: StudentPortalAccount;
+}
+
+const STUDENT_SESSION_STORAGE_KEY = 'ilia_student_portal_session_v1';
+
+interface StoredStudentSession {
+  accountId: string;
+  username: string;
+  sessionHash: string;
+  savedAt: number;
+}
+
+async function computeStudentSessionHash(account: {
+  passwordVerifier: string;
+  passwordSalt: string;
+}): Promise<string> {
+  return sha256Hex(`${account.passwordVerifier}:${account.passwordSalt}`);
+}
+
+export async function saveStudentPortalSession(account: StudentPortalAccount): Promise<void> {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const sessionHash = await computeStudentSessionHash(account);
+    const record: StoredStudentSession = {
+      accountId: account.id,
+      username: account.username,
+      sessionHash,
+      savedAt: Date.now(),
+    };
+    window.localStorage.setItem(STUDENT_SESSION_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota or private-mode access errors
+  }
+}
+
+export function clearStudentPortalSession(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(STUDENT_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readStoredStudentSession(): StoredStudentSession | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(STUDENT_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredStudentSession>;
+    if (
+      !parsed ||
+      typeof parsed.accountId !== 'string' ||
+      typeof parsed.username !== 'string' ||
+      typeof parsed.sessionHash !== 'string' ||
+      !parsed.accountId ||
+      !parsed.sessionHash
+    ) {
+      return null;
+    }
+    return {
+      accountId: parsed.accountId,
+      username: parsed.username,
+      sessionHash: parsed.sessionHash,
+      savedAt: Number(parsed.savedAt || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function hasSavedStudentPortalSession(): boolean {
+  return readStoredStudentSession() !== null;
+}
+
+export async function restoreStudentPortalSession(): Promise<StudentPortalAccount | null> {
+  const saved = readStoredStudentSession();
+  if (!saved) return null;
+
+  try {
+    const snap = await getDoc(doc(db, 'studentPortalAccounts', saved.accountId));
+    if (!snap.exists()) {
+      clearStudentPortalSession();
+      return null;
+    }
+    const data = snap.data() as Omit<StudentPortalAccount, 'id'>;
+    if (!data.isActive || data.username !== saved.username) {
+      clearStudentPortalSession();
+      return null;
+    }
+    const expectedHash = await computeStudentSessionHash({
+      passwordVerifier: data.passwordVerifier,
+      passwordSalt: data.passwordSalt,
+    });
+    if (expectedHash !== saved.sessionHash) {
+      clearStudentPortalSession();
+      return null;
+    }
+    return {
+      id: snap.id,
+      ...data,
+    };
+  } catch {
+    // Do not wipe saved session on transient network/offline failures
+    return null;
+  }
+}
+
 export async function authenticateStudentPortal(
   username: string,
   password: string,

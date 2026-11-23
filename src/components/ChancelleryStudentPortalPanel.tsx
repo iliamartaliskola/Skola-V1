@@ -333,7 +333,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
                     }
                   }}
                   placeholder="მაგ: ნინო ბერიძე"
-                  className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                  className="w-full min-h-[42px] px-3 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                 />
               </div>
             )}
@@ -351,7 +351,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
                 onChange={(e) => setUsername(e.target.value)}
                 disabled={Boolean(existingAccount)}
                 placeholder="მაგ: nino.beridze"
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg disabled:opacity-70"
+                className="w-full min-h-[42px] px-3 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg disabled:opacity-70"
               />
               {existingAccount && (
                 <p className="text-[10px] text-[#57534E] mt-1">
@@ -370,7 +370,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
                     key={preset}
                     type="button"
                     onClick={() => setGroupName(preset)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                    className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold border cursor-pointer ${
                       groupName === preset
                         ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
                         : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0]'
@@ -386,7 +386,7 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 placeholder="მაგ: ჯგუფი 1 ან უფროსი ჯგუფი"
-                className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[42px] px-3 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               />
             </div>
 
@@ -410,32 +410,32 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
                 maxLength={60}
                 value={tempPassword}
                 onChange={(e) => setTempPassword(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[42px] px-3 py-2 text-base sm:text-xs font-mono bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+            <label className="flex items-center gap-2 min-h-[40px] text-xs text-[#1C1917] cursor-pointer">
               <input
                 type="checkbox"
                 checked={isActive}
                 onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded border-[#D6CCB9] text-[#8B1E24]"
+                className="w-4 h-4 rounded border-[#D6CCB9] text-[#8B1E24]"
               />
               <span>ანგარიში აქტიურია</span>
             </label>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
+                className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
               >
                 გაუქმება
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
               >
                 {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{existingAccount ? 'დროებითი პაროლის გაცემა' : 'ანგარიშის შექმნა'}</span>
@@ -1064,7 +1064,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                     key={item.key}
                     type="button"
                     onClick={() => setTypeFilter(item.key)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                       typeFilter === item.key
                         ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
                         : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0] hover:bg-[#F3EDE2]'
@@ -1075,14 +1075,14 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 ))}
               </div>
 
-              <div className="relative min-w-[220px]">
+              <div className="relative min-w-0 sm:min-w-[220px]">
                 <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ძებნა სათაურით ან ჯგუფით..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                  className="w-full min-h-[40px] pl-8 pr-3 py-1.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                 />
               </div>
             </div>
@@ -1248,7 +1248,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                           onClick={() =>
                             setExpandedAssignmentId(isExpanded ? null : item.id)
                           }
-                          className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                             isExpanded
                               ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
                               : 'bg-[#FBF9F5] text-[#1C1917] border-[#E5DDD0] hover:bg-[#F3EDE2]'
@@ -1265,7 +1265,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                           type="button"
                           onClick={() => void handleTogglePublished(item)}
                           title={item.isPublished ? 'დამალვა პორტალიდან' : 'გამოქვეყნება'}
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3EDE2] cursor-pointer"
+                          className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3EDE2] cursor-pointer"
                         >
                           {item.isPublished ? (
                             <Eye className="w-4 h-4" />
@@ -1278,7 +1278,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                           type="button"
                           onClick={() => handleStartEditAssignment(item)}
                           title="რედაქტირება"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-[#F3EDE2] cursor-pointer"
+                          className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-[#F3EDE2] cursor-pointer"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -1286,7 +1286,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                         <button
                           type="button"
                           onClick={() => handleRequestDeleteAssignment(item)}
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-red-50 cursor-pointer"
+                          className="w-9 h-9 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-red-50 cursor-pointer"
                           title="წაშლა"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1401,7 +1401,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
               placeholder="მაგ: ქართული ანბანი — პრეზენტაცია და სავარჯიშო"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
             />
           </div>
 
@@ -1411,7 +1411,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
               <select
                 value={assignmentType}
                 onChange={(e) => setAssignmentType(e.target.value as StudentAssignmentType)}
-                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               >
                 <option value="homework">საშინაო დავალება</option>
                 <option value="presentation">პრეზენტაცია</option>
@@ -1424,7 +1424,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
               <select
                 value={targetScope}
                 onChange={(e) => setTargetScope(e.target.value as StudentAssignmentTargetScope)}
-                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               >
                 <option value="group">კონკრეტული ჯგუფი</option>
                 <option value="all">ყველა მოსწავლე</option>
@@ -1444,7 +1444,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                     key={g}
                     type="button"
                     onClick={() => setTargetGroup(g)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                       targetGroup === g
                         ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
                         : 'bg-[#FBF9F5] text-[#57534E] border-[#E5DDD0]'
@@ -1459,7 +1459,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 maxLength={60}
                 value={targetGroup}
                 onChange={(e) => setTargetGroup(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               />
             </div>
           )}
@@ -1473,7 +1473,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 required
                 value={targetStudentAccountId}
                 onChange={(e) => setTargetStudentAccountId(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               >
                 <option value="">— აირჩიეთ პორტალის ანგარიში —</option>
                 {portalAccounts.map((acc) => (
@@ -1502,7 +1502,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 maxLength={120}
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               />
             </div>
             <div>
@@ -1513,7 +1513,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
               />
             </div>
           </div>
@@ -1528,7 +1528,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
               placeholder="აღწერეთ დავალება, გვერდები ან რეკომენდაციები მოსწავლისთვის..."
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
             />
           </div>
 
@@ -1634,21 +1634,21 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
             </label>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => {
                 resetComposer();
                 onTabChange('assignments');
               }}
-              className="px-4 py-2.5 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-lg bg-[#F3EDE2] text-xs font-semibold text-[#1C1917] cursor-pointer"
             >
               გაუქმება
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[42px] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-2"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#8B1E24] hover:bg-[#70161B] rounded-lg transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
@@ -1779,7 +1779,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                         aria-label={`ჯგუფი — ${acc.displayName}`}
                         value={acc.groupName || ''}
                         onChange={(e) => void onQuickGroupSync(acc, e.target.value)}
-                        className="px-2.5 py-1.5 text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
+                        className="min-h-[38px] px-2.5 py-1.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg"
                       >
                         <option value="">ჯგუფის გარეშე</option>
                         {availableGroups.map((g) => (
@@ -1792,7 +1792,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                       <button
                         type="button"
                         onClick={() => void onToggleAccountActive(acc)}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#E5DDD0] bg-[#FBF9F5] hover:bg-[#F3EDE2] text-xs font-medium text-[#57534E] cursor-pointer"
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#E5DDD0] bg-[#FBF9F5] hover:bg-[#F3EDE2] text-xs font-medium text-[#57534E] cursor-pointer"
                       >
                         {acc.isActive ? 'გათიშვა' : 'გააქტიურება'}
                       </button>
@@ -1820,7 +1820,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                             },
                           )
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#8B1E24] cursor-pointer"
+                        className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-lg border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-xs font-semibold text-[#8B1E24] cursor-pointer"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         <span>პაროლის შეცვლა</span>

@@ -1,0 +1,33 @@
+{
+  "id": "/moswavle",
+  "name": "ილია მართლის სკოლა · მოსწავლის პორტალი",
+  "short_name": "პორტალი",
+  "description": "წმ. ილია მართლის სახელობის სამრევლო სკოლის მოსწავლის პორტალი — დავალებები, პრეზენტაციები და სასწავლო მასალები.",
+  "theme_color": "#8B1E24",
+  "background_color": "#FBF9F5",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "/moswavle",
+  "scope": "/moswavle",
+  "lang": "ka",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

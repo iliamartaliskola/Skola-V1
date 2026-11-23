@@ -89,21 +89,14 @@ import {
   StudentRegistration,
 } from '../types';
 import { isValidGaMeasurementId } from '../utils/analytics';
-import {
-  copyFirestoreRulesToClipboard,
-  PRISMATIC_RULES_CONSOLE_URL,
-} from '../utils/firestoreErrors';
+import { formatFirestoreUiError } from '../utils/firestoreErrors';
 import { checkImgbbStatus, uploadImageToImgbb } from '../utils/imgbb';
 import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
 
 function formatAdminError(err: unknown, fallback: string): string {
-  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-  if (raw.includes('Missing or insufficient permissions')) {
-    return 'წვდომის შეზღუდვა Firestore-ში: გთხოვთ გადაამოწმოთ ადმინისტრატორის ანგარიში ან გამოაქვეყნოთ განახლებული firestore.rules Firebase Console-ში.';
-  }
-  return raw || fallback;
+  return formatFirestoreUiError(err, fallback);
 }
 
 interface AdminDashboardModalProps {
@@ -301,9 +294,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Settings Form Draft
   const [settingsDraft, setSettingsDraft] = useState<SchoolSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [settingsRulesWarning, setSettingsRulesWarning] = useState<
-    null | 'banner_and_polls' | 'banner_core' | 'about_only' | 'base_only'
-  >(null);
 
   useEffect(() => {
     setSettingsDraft(settings);
@@ -3180,16 +3170,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       e.preventDefault();
                       setSavingSettings(true);
                       try {
-                        const result = await adminSaveSchoolSettings(settingsDraft);
-                        if (result.scope === 'full' || result.scope === 'about_only') {
-                          setSettingsRulesWarning(result.scope === 'full' ? null : result.scope);
-                          onSuccess('„ჩვენს შესახებ“ გვერდის ტექსტები შენახულია');
-                        } else {
-                          setSettingsRulesWarning(result.scope);
-                          onError(
-                            '„ჩვენს შესახებ“ ველების შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
-                          );
-                        }
+                        await adminSaveSchoolSettings(settingsDraft);
+                        onSuccess('„ჩვენს შესახებ“ გვერდის ტექსტები შენახულია');
                       } catch (err) {
                         onError(formatAdminError(err, 'Error saving about texts'));
                       } finally {
@@ -3927,6 +3909,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         checked={settingsDraft.pollsEnabled !== false}
                         onChange={async (e) => {
                           const nextEnabled = e.target.checked;
+                          const prevSettings = settingsDraft;
                           const nextSettings: SchoolSettings = {
                             ...settingsDraft,
                             pollsEnabled: nextEnabled,
@@ -3934,25 +3917,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           setSettingsDraft(nextSettings);
                           setTogglingPollsSection(true);
                           try {
-                            const result = await adminSaveSchoolSettings(nextSettings);
-                            if (
-                              result.scope === 'full' ||
-                              result.scope === 'banner_and_polls' ||
-                              result.scope === 'banner_core'
-                            ) {
-                              setSettingsRulesWarning(result.scope === 'full' ? null : result.scope);
-                              onSuccess(
-                                nextEnabled
-                                  ? 'გამოკითხვების სექცია ჩაირთო'
-                                  : 'გამოკითხვების სექცია გამოირთო',
-                              );
-                            } else {
-                              setSettingsRulesWarning(result.scope);
-                              onError(
-                                'გამოკითხვების ჩართვა/გამორთვის შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
-                              );
-                            }
+                            await adminSaveSchoolSettings(nextSettings);
+                            onSuccess(
+                              nextEnabled
+                                ? 'გამოკითხვების სექცია ჩაირთო'
+                                : 'გამოკითხვების სექცია გამოირთო',
+                            );
                           } catch (err) {
+                            setSettingsDraft(prevSettings);
                             onError(formatAdminError(err, 'Error updating setting'));
                           } finally {
                             setTogglingPollsSection(false);
@@ -4388,22 +4360,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     e.preventDefault();
                     setSavingSettings(true);
                     try {
-                      const result = await adminSaveSchoolSettings(settingsDraft);
-                      if (result.scope === 'full') {
-                        setSettingsRulesWarning(null);
-                        onSuccess('სკოლის პარამეტრები და ტექსტები შენახულია');
-                      } else if (
-                        result.scope === 'banner_and_polls' ||
-                        result.scope === 'banner_core'
-                      ) {
-                        setSettingsRulesWarning(result.scope);
-                        onSuccess('ძირითადი პარამეტრები და განცხადების ბანერი შენახულია');
-                      } else {
-                        setSettingsRulesWarning(result.scope);
-                        onError(
-                          'ძირითადი პარამეტრები შენახულია, თუმცა ბანერისა და გამოკითხვების ველებს სჭირდება განახლებული firestore.rules Firebase Console-ში.',
-                        );
-                      }
+                      await adminSaveSchoolSettings(settingsDraft);
+                      onSuccess('სკოლის პარამეტრები და ტექსტები შენახულია');
                     } catch (err) {
                       onError(formatAdminError(err, 'Error saving settings'));
                     } finally {
@@ -4412,42 +4370,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   }}
                   className="space-y-6"
                 >
-                  {settingsRulesWarning && (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
-                      <p className="leading-relaxed">
-                        Firestore წესები ჯერ არ არის განახლებული უახლესი ველებისთვის (ბანერი / გამოკითხვები / ჩვენს შესახებ). ძირითადი პარამეტრები შენახულია; სრული შენახვისთვის დააკოპირეთ და გამოაქვეყნეთ{' '}
-                        <code className="px-1 py-0.5 bg-amber-100 rounded">firestore.rules</code> Firebase Console-ში.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void copyFirestoreRulesToClipboard().then((ok) => {
-                              if (ok) {
-                                onSuccess('firestore.rules კოდი დაკოპირდა — ჩასვით Firebase Rules-ში და დააჭირეთ Publish');
-                              } else {
-                                onError('ბუფერში კოპირება ვერ მოხერხდა');
-                              }
-                            })
-                          }
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>წესების კოპირება</span>
-                        </button>
-                        <a
-                          href={PRISMATIC_RULES_CONSOLE_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-lg font-semibold bg-[#8B1E24] hover:bg-[#70161B] text-white"
-                        >
-                          <span>Firebase Rules-ის გახსნა</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
-                    </div>
-                  )}
-
                   {/* Top Announcement Strip Banner */}
                   <div className="bg-white border border-[#E5DDD0] rounded-xl p-5 sm:p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -4491,22 +4413,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                           onClick={async () => {
                             setSavingSettings(true);
                             try {
-                              const result = await adminSaveSchoolSettings(settingsDraft);
-                              if (
-                                result.scope === 'full' ||
-                                result.scope === 'banner_and_polls' ||
-                                result.scope === 'banner_core'
-                              ) {
-                                setSettingsRulesWarning(
-                                  result.scope === 'full' ? null : result.scope,
-                                );
-                                onSuccess('განცხადების ბანერი შენახულია');
-                              } else {
-                                setSettingsRulesWarning(result.scope);
-                                onError(
-                                  'განცხადების ბანერის შესანახად საჭიროა Firebase Console-ში განახლებული firestore.rules-ის გამოქვეყნება.',
-                                );
-                              }
+                              await adminSaveSchoolSettings(settingsDraft);
+                              onSuccess(
+                                settingsDraft.announcementEnabled
+                                  ? 'განცხადების ბანერი ჩაირთო და შენახულია'
+                                  : 'განცხადების ბანერი შენახულია',
+                              );
                             } catch (err) {
                               onError(formatAdminError(err, 'Error saving banner'));
                             } finally {
@@ -4621,13 +4533,31 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
                         <input
                           type="checkbox"
+                          disabled={togglingPollsSection}
                           checked={settingsDraft.pollsEnabled !== false}
-                          onChange={(e) =>
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              pollsEnabled: e.target.checked,
-                            }))
-                          }
+                          onChange={async (e) => {
+                            const nextEnabled = e.target.checked;
+                            const prevSettings = settingsDraft;
+                            const nextSettings: SchoolSettings = {
+                              ...settingsDraft,
+                              pollsEnabled: nextEnabled,
+                            };
+                            setSettingsDraft(nextSettings);
+                            setTogglingPollsSection(true);
+                            try {
+                              await adminSaveSchoolSettings(nextSettings);
+                              onSuccess(
+                                nextEnabled
+                                  ? 'გამოკითხვების სექცია ჩაირთო'
+                                  : 'გამოკითხვების სექცია გამოირთო',
+                              );
+                            } catch (err) {
+                              setSettingsDraft(prevSettings);
+                              onError(formatAdminError(err, 'Error updating setting'));
+                            } finally {
+                              setTogglingPollsSection(false);
+                            }
+                          }}
                           className="w-4 h-4 accent-[#8B1E24]"
                         />
                         <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">

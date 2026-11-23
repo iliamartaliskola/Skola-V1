@@ -115,7 +115,7 @@ export function subscribeSchoolSettings(onData: (settings: SchoolSettings) => vo
 }
 
 export interface SchoolSettingsSaveResult {
-  scope: 'full' | 'banner_and_polls' | 'banner_core' | 'about_only' | 'base_only';
+  scope: 'full';
 }
 
 export async function adminSaveSchoolSettings(
@@ -125,8 +125,17 @@ export async function adminSaveSchoolSettings(
   const rawGaId = (settings.gaMeasurementId || '').trim().toUpperCase();
   const normalizedGaId = /^G-[A-Z0-9]{4,20}$/.test(rawGaId) ? rawGaId : '';
 
-  const basePayload = {
+  const fullPayload = {
     registrationOpen: Boolean(settings.registrationOpen),
+    pollsEnabled: settings.pollsEnabled !== false,
+    announcementEnabled: Boolean(settings.announcementEnabled),
+    announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
+    announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
+    announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
+    announcementLinkLabelKa: (settings.announcementLinkLabelKa || '').trim().slice(0, 80),
+    announcementLinkLabelEs: (settings.announcementLinkLabelEs || '').trim().slice(0, 80),
+    announcementLinkLabelEu: (settings.announcementLinkLabelEu || '').trim().slice(0, 80),
+    announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
     registrationNoticeKa: (settings.registrationNoticeKa || '').trim().slice(0, 1500),
     registrationNoticeEs: (settings.registrationNoticeEs || '').trim().slice(0, 1500),
     registrationNoticeEu: (settings.registrationNoticeEu || '').trim().slice(0, 1500),
@@ -142,40 +151,6 @@ export async function adminSaveSchoolSettings(
     scheduleKa: (settings.scheduleKa || '').trim().slice(0, 120),
     scheduleEs: (settings.scheduleEs || '').trim().slice(0, 120),
     scheduleEu: (settings.scheduleEu || '').trim().slice(0, 120),
-    address: (settings.address || '').trim().slice(0, 200),
-    phone: (settings.phone || '').trim().slice(0, 40),
-    email: (settings.email || '').trim().slice(0, 120),
-    facebookUrl: (settings.facebookUrl || '').trim().slice(0, 300),
-    youtubeUrl: (settings.youtubeUrl || '').trim().slice(0, 300),
-    gaMeasurementId: normalizedGaId,
-    seoDescriptionKa: (settings.seoDescriptionKa || '').trim().slice(0, 320),
-    seoDescriptionEs: (settings.seoDescriptionEs || '').trim().slice(0, 320),
-    seoDescriptionEu: (settings.seoDescriptionEu || '').trim().slice(0, 320),
-    updatedAt: serverTimestamp(),
-  };
-
-  const bannerAndPollsPayload = {
-    pollsEnabled: settings.pollsEnabled !== false,
-    announcementEnabled: Boolean(settings.announcementEnabled),
-    announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
-    announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
-    announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
-    announcementLinkLabelKa: (settings.announcementLinkLabelKa || '').trim().slice(0, 80),
-    announcementLinkLabelEs: (settings.announcementLinkLabelEs || '').trim().slice(0, 80),
-    announcementLinkLabelEu: (settings.announcementLinkLabelEu || '').trim().slice(0, 80),
-    announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
-  };
-
-  const bannerCorePayload = {
-    pollsEnabled: settings.pollsEnabled !== false,
-    announcementEnabled: Boolean(settings.announcementEnabled),
-    announcementTextKa: (settings.announcementTextKa || '').trim().slice(0, 240),
-    announcementTextEs: (settings.announcementTextEs || '').trim().slice(0, 240),
-    announcementTextEu: (settings.announcementTextEu || '').trim().slice(0, 240),
-    announcementUrl: (settings.announcementUrl || '').trim().slice(0, 300),
-  };
-
-  const aboutPayload = {
     aboutHistoryKa: (settings.aboutHistoryKa || '').trim().slice(0, 15000),
     aboutHistoryEs: (settings.aboutHistoryEs || '').trim().slice(0, 15000),
     aboutHistoryEu: (settings.aboutHistoryEu || '').trim().slice(0, 15000),
@@ -188,39 +163,24 @@ export async function adminSaveSchoolSettings(
     aboutOtherKa: (settings.aboutOtherKa || '').trim().slice(0, 15000),
     aboutOtherEs: (settings.aboutOtherEs || '').trim().slice(0, 15000),
     aboutOtherEu: (settings.aboutOtherEu || '').trim().slice(0, 15000),
+    address: (settings.address || '').trim().slice(0, 200),
+    phone: (settings.phone || '').trim().slice(0, 40),
+    email: (settings.email || '').trim().slice(0, 120),
+    facebookUrl: (settings.facebookUrl || '').trim().slice(0, 300),
+    youtubeUrl: (settings.youtubeUrl || '').trim().slice(0, 300),
+    gaMeasurementId: normalizedGaId,
+    seoDescriptionKa: (settings.seoDescriptionKa || '').trim().slice(0, 320),
+    seoDescriptionEs: (settings.seoDescriptionEs || '').trim().slice(0, 320),
+    seoDescriptionEu: (settings.seoDescriptionEu || '').trim().slice(0, 320),
+    updatedAt: serverTimestamp(),
   };
 
-  const candidates: Array<{
-    scope: SchoolSettingsSaveResult['scope'];
-    data: Record<string, unknown>;
-  }> = [
-    { scope: 'full', data: { ...basePayload, ...bannerAndPollsPayload, ...aboutPayload } },
-    { scope: 'banner_and_polls', data: { ...basePayload, ...bannerAndPollsPayload } },
-    { scope: 'banner_core', data: { ...basePayload, ...bannerCorePayload } },
-    { scope: 'about_only', data: { ...basePayload, ...aboutPayload } },
-    { scope: 'base_only', data: basePayload },
-  ];
-
-  const ref = doc(db, 'settings', 'school');
-  let lastError: unknown = null;
-
-  for (const candidate of candidates) {
-    try {
-      await setDoc(ref, candidate.data);
-      return { scope: candidate.scope };
-    } catch (err) {
-      lastError = err;
-      const code = (err as { code?: string })?.code;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isPermDenied =
-        code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
-      if (!isPermDenied) {
-        handleFirestoreError(err, OperationType.WRITE, path);
-      }
-    }
+  try {
+    await setDoc(doc(db, 'settings', 'school'), fullPayload);
+    return { scope: 'full' };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
-
-  handleFirestoreError(lastError, OperationType.WRITE, path);
 }
 
 export async function checkIsAdminUser(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {

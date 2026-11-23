@@ -15,7 +15,24 @@ interface FooterProps {
   onOpenLibrary?: () => void;
   onOpenBlog?: () => void;
   onOpenStudentPortal?: () => void;
+  onOpenPrivacy?: () => void;
+  onOpenTerms?: () => void;
 }
+
+const LEGAL_LABELS: Record<Language, { privacy: string; terms: string }> = {
+  ka: {
+    privacy: 'კონფიდენციალურობა',
+    terms: 'მომსახურების პირობები',
+  },
+  es: {
+    privacy: 'Privacidad',
+    terms: 'Términos de servicio',
+  },
+  eu: {
+    privacy: 'Pribatutasuna',
+    terms: 'Zerbitzu baldintzak',
+  },
+};
 
 export const Footer: React.FC<FooterProps> = ({
   lang,
@@ -26,8 +43,11 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLibrary,
   onOpenBlog,
   onOpenStudentPortal,
+  onOpenPrivacy,
+  onOpenTerms,
 }) => {
   const t = TRANSLATIONS[lang];
+  const legal = LEGAL_LABELS[lang];
   const facebookUrl = settings.facebookUrl || 'https://www.facebook.com/ilia.martali.skola';
   const youtubeUrl = settings.youtubeUrl || 'https://www.youtube.com/@iliamartaliskola';
   const addressDisplay = settings.address || t.addressValue;
@@ -141,7 +161,31 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#57534E]">
-          <p>{t.footerRights}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <p>{t.footerRights}</p>
+            <a
+              href={routePaths.privacy()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenPrivacy ? onOpenPrivacy() : (window.location.href = routePaths.privacy()),
+                )
+              }
+              className="hover:text-[#8B1E24] underline underline-offset-2"
+            >
+              {legal.privacy}
+            </a>
+            <a
+              href={routePaths.terms()}
+              onClick={(e) =>
+                handleLinkClick(e, () =>
+                  onOpenTerms ? onOpenTerms() : (window.location.href = routePaths.terms()),
+                )
+              }
+              className="hover:text-[#8B1E24] underline underline-offset-2"
+            >
+              {legal.terms}
+            </a>
+          </div>
           <p className="tabular-nums">
             {addressDisplay} · {phoneDisplay}
           </p>

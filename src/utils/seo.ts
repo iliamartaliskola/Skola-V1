@@ -160,6 +160,40 @@ const PAGE_SUBTITLES: Record<
       description: 'Ilia Martali eskolako ikasleen ikasketa-gunea, zereginak eta aurkezpenak.',
     },
   },
+  privacy: {
+    ka: {
+      title: 'კონფიდენციალურობის პოლიტიკა',
+      description:
+        'წმ. ილია მართლის სახელობის სამრევლო სკოლის ვებ-პლატფორმის პერსონალური მონაცემების დაცვის პოლიტიკა.',
+    },
+    es: {
+      title: 'Política de Privacidad',
+      description:
+        'Política de privacidad y tratamiento de datos de la Escuela Parroquial San Ilia Martali.',
+    },
+    eu: {
+      title: 'Pribatutasun Politika',
+      description:
+        'San Ilia Martali Parrokiako Eskolako webgunearen pribatutasun eta datu babeseko politika.',
+    },
+  },
+  terms: {
+    ka: {
+      title: 'მომსახურების პირობები',
+      description:
+        'წმ. ილია მართლის სახელობის სამრევლო სკოლის ვებსაიტით, ბიბლიოთეკითა და პორტალით სარგებლობის წესები.',
+    },
+    es: {
+      title: 'Términos de Servicio',
+      description:
+        'Condiciones de uso del sitio web, biblioteca y portal escolar de la Escuela San Ilia Martali.',
+    },
+    eu: {
+      title: 'Zerbitzu Baldintzak',
+      description:
+        'San Ilia Martali Eskolako webgunea, liburutegia eta ataria erabiltzeko baldintzak.',
+    },
+  },
 };
 
 function resolveAbsoluteImageUrl(rawUrl: string | undefined, origin: string): string {
@@ -220,7 +254,11 @@ export function syncDocumentSeo(params: {
                 ? routePaths.blog()
                 : pageView === 'student'
                   ? routePaths.studentPortal()
-                  : routePaths.gallery()
+                  : pageView === 'privacy'
+                    ? routePaths.privacy()
+                    : pageView === 'terms'
+                      ? routePaths.terms()
+                      : routePaths.gallery()
   }`;
 
   if (selectedPost) {

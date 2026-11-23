@@ -19,6 +19,7 @@ import { GalleryReaderModal } from './components/GalleryReaderModal';
 import { Header } from './components/Header';
 import { HeroAndSearch, SearchHit } from './components/HeroAndSearch';
 import { KancelariaPage } from './components/KancelariaPage';
+import { LegalDocumentPage } from './components/LegalDocumentPage';
 import { LibraryAndMaterialsSection } from './components/LibraryAndMaterialsSection';
 import { MaterialReaderModal } from './components/MaterialReaderModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -793,6 +794,14 @@ function SchoolPlatform() {
       openPageView('student');
       return true;
     }
+    if (clean === '/privacypolicy' || clean === '/privacy-policy' || clean === '/privacy') {
+      openPageView('privacy');
+      return true;
+    }
+    if (clean === '/termsofservice' || clean === '/terms-of-service' || clean === '/terms') {
+      openPageView('terms');
+      return true;
+    }
     return false;
   };
 
@@ -884,6 +893,16 @@ function SchoolPlatform() {
             onShowToast={pushToast}
           />
         </main>
+      ) : pageView === 'privacy' || pageView === 'terms' ? (
+        <main className="flex-1 flex flex-col">
+          <LegalDocumentPage
+            lang={lang}
+            mode={pageView}
+            settings={settings}
+            onSwitchMode={(nextMode) => openPageView(nextMode)}
+            onBackHome={() => openPageView('home')}
+          />
+        </main>
       ) : (
         <main className="flex-1">
           <HeroAndSearch
@@ -970,6 +989,8 @@ function SchoolPlatform() {
         onOpenLibrary={() => openPageView('library')}
         onOpenBlog={() => openPageView('blog')}
         onOpenStudentPortal={() => openPageView('student')}
+        onOpenPrivacy={() => openPageView('privacy')}
+        onOpenTerms={() => openPageView('terms')}
       />
 
       <BlogReaderModal

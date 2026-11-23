@@ -37,17 +37,26 @@ export interface StudentPortalSession {
 
 function toTimestampMs(val: unknown): number {
   if (!val) return 0;
-  if (typeof val === 'object' && val !== null && 'toMillis' in val) {
-    const fn = (val as { toMillis?: () => number }).toMillis;
-    if (typeof fn === 'function') return fn();
-  }
-  if (typeof val === 'object' && val !== null && 'seconds' in val) {
-    const sec = Number((val as { seconds?: number }).seconds || 0);
-    return sec * 1000;
+  if (val instanceof Date) return val.getTime();
+  if (typeof val === 'object' && val !== null) {
+    const ts = val as { toMillis?: () => number; seconds?: number };
+    if (typeof ts.toMillis === 'function') {
+      try {
+        return ts.toMillis();
+      } catch {
+        // fallback to seconds below
+      }
+    }
+    if (typeof ts.seconds === 'number') {
+      return ts.seconds * 1000;
+    }
   }
   if (typeof val === 'string') {
     const parsed = Date.parse(val);
     return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : 0;
   }
   return 0;
 }

@@ -56,16 +56,32 @@ const ASSIGNMENT_TYPE_META: Record<
 function formatDateKa(val: unknown): string {
   if (!val) return '';
   let date: Date | null = null;
-  if (typeof val === 'object' && val !== null && 'toDate' in val) {
-    const fn = (val as { toDate?: () => Date }).toDate;
-    if (typeof fn === 'function') date = fn();
-  } else if (typeof val === 'object' && val !== null && 'seconds' in val) {
-    date = new Date(Number((val as { seconds?: number }).seconds || 0) * 1000);
-  } else if (typeof val === 'string') {
+  if (val instanceof Date) {
+    date = val;
+  } else if (typeof val === 'object' && val !== null) {
+    const ts = val as { toDate?: () => Date; toMillis?: () => number; seconds?: number };
+    if (typeof ts.toDate === 'function') {
+      try {
+        date = ts.toDate();
+      } catch {
+        date = null;
+      }
+    }
+    if (!date && typeof ts.toMillis === 'function') {
+      try {
+        date = new Date(ts.toMillis());
+      } catch {
+        date = null;
+      }
+    }
+    if (!date && typeof ts.seconds === 'number') {
+      date = new Date(ts.seconds * 1000);
+    }
+  } else if (typeof val === 'string' || typeof val === 'number') {
     const parsed = new Date(val);
     if (!Number.isNaN(parsed.getTime())) date = parsed;
   }
-  if (!date) return '';
+  if (!date || Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('ka-GE', {
     year: 'numeric',
     month: 'short',

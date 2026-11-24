@@ -13,9 +13,7 @@ import {
   Layers,
   Mail,
   MapPin,
-  Pause,
   Phone,
-  Play,
 } from 'lucide-react';
 import { INITIAL_ABOUT_FALLBACK } from '../data/initialContent';
 import { pickLocalized, TRANSLATIONS } from '../locales';
@@ -62,28 +60,53 @@ export const AboutPage: React.FC<AboutPageProps> = ({
   const t = TRANSLATIONS[lang];
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [failedStudentPhotos, setFailedStudentPhotos] = useState<Record<string, boolean>>({});
-  const [autoScrollStudents, setAutoScrollStudents] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return true;
-    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
+  const [hasStudentsOverflow, setHasStudentsOverflow] = useState(false);
   const [studentsScrollPaused, setStudentsScrollPaused] = useState(false);
   const studentsScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!autoScrollStudents || studentsScrollPaused || publicStudents.length <= 2) return;
+    const checkOverflow = () => {
+      const el = studentsScrollRef.current;
+      if (!el) {
+        setHasStudentsOverflow(false);
+        return;
+      }
+      setHasStudentsOverflow(el.scrollWidth - el.clientWidth > 8);
+    };
+
+    checkOverflow();
+    const el = studentsScrollRef.current;
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(checkOverflow);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', checkOverflow);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', checkOverflow);
+    };
+  }, [publicStudents.length]);
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || !hasStudentsOverflow || studentsScrollPaused) return;
+
     const interval = window.setInterval(() => {
       const el = studentsScrollRef.current;
       if (!el) return;
       const maxScroll = el.scrollWidth - el.clientWidth;
-      if (maxScroll <= 10) return;
+      if (maxScroll <= 8) return;
       if (el.scrollLeft + 2 >= maxScroll) {
         el.scrollTo({ left: 0, behavior: 'smooth' });
       } else {
         el.scrollBy({ left: 250, behavior: 'smooth' });
       }
-    }, 3400);
+    }, 3600);
     return () => window.clearInterval(interval);
-  }, [autoScrollStudents, studentsScrollPaused, publicStudents.length]);
+  }, [hasStudentsOverflow, studentsScrollPaused]);
 
   const scrollStudentsRibbon = (direction: -1 | 1) => {
     studentsScrollRef.current?.scrollBy({ left: direction * 270, behavior: 'smooth' });
@@ -492,29 +515,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-              {publicStudents.length > 1 && (
+              {hasStudentsOverflow && (
                 <>
                   <button
                     type="button"
-                    onClick={() => setAutoScrollStudents((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer"
-                  >
-                    {autoScrollStudents ? (
-                      <>
-                        <Pause className="w-3.5 h-3.5 text-[#8B1E24]" />
-                        <span>{t.ourStudentsPauseLabel}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 text-[#8B1E24]" />
-                        <span>{t.ourStudentsAutoPlayLabel}</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => scrollStudentsRibbon(-1)}
-                    aria-label="წინა მოსწავლე"
+                    aria-label="წინა მოსწავლეები"
+                    title="წინა"
                     className="w-10 h-10 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -522,7 +529,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                   <button
                     type="button"
                     onClick={() => scrollStudentsRibbon(1)}
-                    aria-label="შემდეგი მოსწავლე"
+                    aria-label="შემდეგი მოსწავლეები"
+                    title="შემდეგი"
                     className="w-10 h-10 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />

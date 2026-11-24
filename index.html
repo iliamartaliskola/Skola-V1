@@ -9,6 +9,34 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="ილია მართალი" />
 
+    <script>
+      (function () {
+        try {
+          window.__pwaDeferredPrompt = null;
+          window.__pwaPromptManifestHref = null;
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.__pwaDeferredPrompt = e;
+            var m = document.querySelector('link[rel="manifest"]');
+            window.__pwaPromptManifestHref = (m && m.getAttribute('href')) || '/manifest.webmanifest';
+          });
+          if (/^\/(moswavle|student)(\/|$)/.test(window.location.pathname)) {
+            var appleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (appleMeta) appleMeta.setAttribute('content', 'პორტალი');
+            var existingManifest = document.querySelector('link[rel="manifest"]');
+            if (existingManifest) {
+              existingManifest.setAttribute('href', '/student-manifest.webmanifest');
+            } else {
+              var link = document.createElement('link');
+              link.rel = 'manifest';
+              link.href = '/student-manifest.webmanifest';
+              document.head.appendChild(link);
+            }
+          }
+        } catch (err) {}
+      })();
+    </script>
+
     <title>ილია მართლის სკოლა | ქართული სახლი Vitoria-Gasteiz</title>
     <meta
       name="description"

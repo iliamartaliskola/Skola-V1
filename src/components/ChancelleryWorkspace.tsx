@@ -85,11 +85,15 @@ import {
   uploadChancelleryFile,
 } from '../services/driveChancelleryService';
 import {
+  deletePublicStudentProfile,
   subscribeAllStudentPortalAccounts,
+  syncAllPublicStudents,
   updateStudentPortalAccountMeta,
+  upsertPublicStudentProfile,
 } from '../services/studentPortalService';
 import { STUDENT_GROUPS_PRESET } from '../utils/studentCrypto';
 import { StudentPortalAccessModal } from './ChancelleryStudentPortalPanel';
+import { ImageUploadField } from './ImageUploadField';
 
 export type ChancelleryTab = ChancelleryModule | 'students' | 'templates' | 'files';
 
@@ -398,6 +402,8 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
   const [studentFormEmail, setStudentFormEmail] = useState('');
   const [studentFormDate, setStudentFormDate] = useState(todayIso());
   const [studentFormStatus, setStudentFormStatus] = useState<ChancelleryStudentStatus>('active');
+  const [studentFormPhotoUrl, setStudentFormPhotoUrl] = useState('');
+  const [studentFormShowInShowcase, setStudentFormShowInShowcase] = useState(true);
   const [studentFormNotes, setStudentFormNotes] = useState('');
   const [studentFileToUpload, setStudentFileToUpload] = useState<File | null>(null);
   const [studentExistingAttachment, setStudentExistingAttachment] = useState<
@@ -405,6 +411,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
   >(undefined);
   const [submittingStudent, setSubmittingStudent] = useState(false);
   const [syncingStudentsSheet, setSyncingStudentsSheet] = useState(false);
+  const [syncingPublicShowcase, setSyncingPublicShowcase] = useState(false);
   const [importingRegistrations, setImportingRegistrations] = useState(false);
   const [expandedNotesStudentId, setExpandedNotesStudentId] = useState<string | null>(null);
   const [noteDateByStudent, setNoteDateByStudent] = useState<Record<string, string>>({});
@@ -645,6 +652,8 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     setStudentFormEmail('');
     setStudentFormDate(todayIso());
     setStudentFormStatus('active');
+    setStudentFormPhotoUrl('');
+    setStudentFormShowInShowcase(true);
     setStudentFormNotes('');
     setStudentFileToUpload(null);
     setStudentExistingAttachment(undefined);
@@ -939,6 +948,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
         age: reg.age,
         georgianLevel: reg.georgianLevel,
         groupName: '',
+        showInPublicShowcase: true,
         parentName: reg.parentName,
         phone: reg.phone,
         email: reg.email,
@@ -951,6 +961,18 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
       }));
       const nextStudents = [...imported, ...students];
       await persistWorkspaceRegistry(entries, nextStudents);
+      try {
+        await syncAllPublicStudents(
+          imported.map((st) => ({
+            id: st.id,
+            displayName: st.studentName,
+            photoUrl: st.photoUrl,
+            isPublished: st.status === 'active' && (st.showInPublicShowcase ?? true),
+          })),
+        );
+      } catch {
+        // Non-fatal if publicStudents rules pending
+      }
       onSuccess(`${imported.length} დადასტურებული მოსწავლე გადმოტანილია Google Drive რეესტრში`);
     } catch (err) {
       if (!handleAuthError(err)) {
@@ -966,20 +988,41 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     accountId: string;
     username: string;
     groupName?: string;
+    photoUrl?: string;
+    showInPublicShowcase?: boolean;
   }) => {
     const nowIso = new Date().toISOString();
-    const nextStudents = students.map((st) =>
-      st.id === params.studentId
-        ? {
-            ...st,
-            portalAccountId: params.accountId,
-            portalUsername: params.username,
-            groupName: params.groupName !== undefined ? params.groupName : st.groupName,
-            updatedAt: nowIso,
-          }
-        : st,
-    );
+    let targetStudent: ChancelleryStudentRecord | undefined;
+    const nextStudents = students.map((st) => {
+      if (st.id !== params.studentId) return st;
+      targetStudent = {
+        ...st,
+        portalAccountId: params.accountId,
+        portalUsername: params.username,
+        groupName: params.groupName !== undefined ? params.groupName : st.groupName,
+        photoUrl: params.photoUrl !== undefined ? params.photoUrl : st.photoUrl,
+        showInPublicShowcase:
+          params.showInPublicShowcase !== undefined
+            ? params.showInPublicShowcase
+            : st.showInPublicShowcase,
+        updatedAt: nowIso,
+      };
+      return targetStudent;
+    });
     await persistWorkspaceRegistry(entries, nextStudents);
+    if (targetStudent) {
+      try {
+        await upsertPublicStudentProfile({
+          id: targetStudent.id,
+          displayName: targetStudent.studentName,
+          photoUrl: targetStudent.photoUrl,
+          isPublished:
+            targetStudent.status === 'active' && (targetStudent.showInPublicShowcase ?? true),
+        });
+      } catch {
+        // Non-fatal if publicStudents rules pending
+      }
+    }
   };
 
   const handleSubmitStudent = async (e: React.FormEvent) => {
@@ -1006,6 +1049,7 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
         attachment = await uploadChancelleryFile(token, folders.studentsId, studentFileToUpload);
       }
       const nowIso = new Date().toISOString();
+      const cleanPhotoUrl = studentFormPhotoUrl.trim();
       return {
         id: prev ? prev.id : `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         sourceRegistrationId: prev?.sourceRegistrationId,
@@ -1015,6 +1059,8 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
         age: Math.max(3, Math.min(25, Number(studentFormAge) || 7)),
         georgianLevel: studentFormLevel,
         groupName: studentFormGroup.trim() || undefined,
+        photoUrl: cleanPhotoUrl || undefined,
+        showInPublicShowcase: studentFormShowInShowcase,
         parentName: studentFormParent.trim(),
         phone: studentFormPhone.trim(),
         email: studentFormEmail.trim(),
@@ -1048,11 +1094,23 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
                 await updateStudentPortalAccountMeta(existing.portalAccountId, {
                   displayName: updated.studentName,
                   groupName: updated.groupName || '',
+                  photoUrl: updated.photoUrl || '',
                   isActive: updated.status === 'active',
                 });
               } catch {
                 // Non-fatal if portal account was removed
               }
+            }
+            try {
+              await upsertPublicStudentProfile({
+                id: updated.id,
+                displayName: updated.studentName,
+                photoUrl: updated.photoUrl,
+                isPublished:
+                  updated.status === 'active' && (updated.showInPublicShowcase ?? true),
+              });
+            } catch {
+              // Non-fatal if publicStudents rules pending
             }
             resetStudentForm();
             onSuccess('მოსწავლის პროფილი განახლდა Google Drive-ში');
@@ -1069,6 +1127,16 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
       const created = await buildStudentPayload();
       const nextStudents = [created, ...students];
       await persistWorkspaceRegistry(entries, nextStudents);
+      try {
+        await upsertPublicStudentProfile({
+          id: created.id,
+          displayName: created.studentName,
+          photoUrl: created.photoUrl,
+          isPublished: created.status === 'active' && (created.showInPublicShowcase ?? true),
+        });
+      } catch {
+        // Non-fatal if publicStudents rules pending
+      }
       resetStudentForm();
       onSuccess('მოსწავლე დაემატა Google Drive რეესტრში');
     } catch (err) {
@@ -1092,6 +1160,8 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
     setStudentFormEmail(st.email);
     setStudentFormDate(st.enrolledDate || todayIso());
     setStudentFormStatus(st.status);
+    setStudentFormPhotoUrl(st.photoUrl || '');
+    setStudentFormShowInShowcase(st.showInPublicShowcase ?? true);
     setStudentFormNotes(st.generalNotes || '');
     setStudentExistingAttachment(st.attachment);
     setStudentFileToUpload(null);
@@ -1118,6 +1188,11 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
         }
         const nextStudents = students.filter((s) => s.id !== st.id);
         await persistWorkspaceRegistry(entries, nextStudents);
+        try {
+          await deletePublicStudentProfile(st.id);
+        } catch {
+          // Non-fatal if missing
+        }
         if (editingStudentId === st.id) resetStudentForm();
         onSuccess('მოსწავლე წაიშალა Google Drive რეესტრიდან');
       },
@@ -1435,6 +1510,31 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
       }
     } finally {
       setSyncingFinanceSheet(false);
+    }
+  };
+
+  const handleSyncPublicStudentsShowcase = async () => {
+    if (students.length === 0) {
+      onError('სინქრონიზაციისთვის მოსწავლეები ჯერ არ არის დამატებული.');
+      return;
+    }
+    setSyncingPublicShowcase(true);
+    try {
+      const count = await syncAllPublicStudents(
+        students.map((st) => ({
+          id: st.id,
+          displayName: st.studentName,
+          photoUrl: st.photoUrl,
+          isPublished: st.status === 'active' && (st.showInPublicShowcase ?? true),
+        })),
+      );
+      onSuccess(`„ჩვენი მოსწავლეები“ (/about) განახლდა — სინქრონიზებულია ${count} ჩანაწერი`);
+    } catch (err) {
+      onError(
+        err instanceof Error ? err.message : 'საჯარო გვერდზე სინქრონიზაცია ვერ მოხერხდა',
+      );
+    } finally {
+      setSyncingPublicShowcase(false);
     }
   };
 
@@ -2584,6 +2684,21 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
 
                   <button
                     type="button"
+                    disabled={syncingPublicShowcase || students.length === 0}
+                    onClick={() => void handleSyncPublicStudentsShowcase()}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] text-xs font-semibold text-[#1C1917] cursor-pointer disabled:opacity-55"
+                    title="მოსწავლეების ფოტოებისა და სახელების გამოქვეყნება /about გვერდზე"
+                  >
+                    {syncingPublicShowcase ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8B1E24]" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-[#8B1E24]" />
+                    )}
+                    <span>საჯარო სიის სინქრონიზაცია</span>
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={syncingStudentsSheet}
                     onClick={() => void handleSyncStudentsSheet()}
                     className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
@@ -2766,6 +2881,25 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
                     </div>
                   </div>
 
+                  <ImageUploadField
+                    lang={lang}
+                    label="მოსწავლის ფოტო (ImgBB · აისახება პორტალზე და /about გვერდზე)"
+                    value={studentFormPhotoUrl}
+                    onChange={setStudentFormPhotoUrl}
+                    onUploadSuccess={onSuccess}
+                    onUploadError={onError}
+                  />
+
+                  <label className="flex items-center gap-2 min-h-[36px] text-xs text-[#1C1917] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={studentFormShowInShowcase}
+                      onChange={(e) => setStudentFormShowInShowcase(e.target.checked)}
+                      className="w-4 h-4 rounded border-[#D6CCB9] text-[#8B1E24]"
+                    />
+                    <span>გამოჩნდეს „ჩვენი მოსწავლეები“ (/about) საჯარო სიაში</span>
+                  </label>
+
                   <div>
                     <label className="block text-[11px] text-[#57534E] mb-1">
                       ზოგადი ინფორმაცია (სამედიცინო / საკონტაქტო შენიშვნა)
@@ -2883,66 +3017,76 @@ export const ChancelleryWorkspace: React.FC<ChancelleryWorkspaceProps> = ({
                             className="bg-white border border-[#E5DDD0] rounded-xl p-4 space-y-3 hover:border-[#D6CCB9] transition-colors"
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                  <span className={`px-2 py-0.5 rounded border font-medium ${statusInfo.cls}`}>
-                                    {statusInfo.label}
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded bg-[#F3EDE2] text-[#1C1917] font-medium">
-                                    {st.age} წ. · {GEORGIAN_LEVEL_LABELS[st.georgianLevel]}
-                                  </span>
-                                  {st.groupName && (
-                                    <span className="px-2 py-0.5 rounded bg-[#FBF3E0] text-[#8B1E24] font-semibold">
-                                      {st.groupName}
+                              <div className="flex items-start gap-3 min-w-0">
+                                {st.photoUrl && (
+                                  <img
+                                    src={st.photoUrl}
+                                    alt={st.studentName}
+                                    referrerPolicy="no-referrer"
+                                    className="w-12 h-12 rounded-xl object-cover border border-[#E5DDD0] shrink-0 mt-0.5"
+                                  />
+                                )}
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span className={`px-2 py-0.5 rounded border font-medium ${statusInfo.cls}`}>
+                                      {statusInfo.label}
                                     </span>
+                                    <span className="px-2 py-0.5 rounded bg-[#F3EDE2] text-[#1C1917] font-medium">
+                                      {st.age} წ. · {GEORGIAN_LEVEL_LABELS[st.georgianLevel]}
+                                    </span>
+                                    {st.groupName && (
+                                      <span className="px-2 py-0.5 rounded bg-[#FBF3E0] text-[#8B1E24] font-semibold">
+                                        {st.groupName}
+                                      </span>
+                                    )}
+                                    {st.portalUsername && (
+                                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono">
+                                        @{st.portalUsername}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <h5 className="text-sm sm:text-base font-semibold text-[#1C1917]">
+                                    {st.studentName}
+                                  </h5>
+
+                                  <p className="text-xs text-[#57534E] flex flex-wrap gap-x-3 gap-y-0.5">
+                                    <span>
+                                      მშობელი:{' '}
+                                      <strong className="font-medium text-[#1C1917]">{st.parentName}</strong>
+                                    </span>
+                                    {st.phone && <span>ტელ: {st.phone}</span>}
+                                    {st.email && <span>{st.email}</span>}
+                                    {st.enrolledDate && <span>ჩარიცხვა: {st.enrolledDate}</span>}
+                                  </p>
+
+                                  {st.generalNotes && (
+                                    <p className="text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-2.5 py-1.5">
+                                      {st.generalNotes}
+                                    </p>
                                   )}
-                                  {st.portalUsername && (
-                                    <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono">
-                                      @{st.portalUsername}
-                                    </span>
+
+                                  {st.attachment && (
+                                    <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleOpenFilePreview({
+                                            id: st.attachment!.fileId,
+                                            name: st.attachment!.name,
+                                            mimeType: st.attachment!.mimeType,
+                                            webViewLink: st.attachment!.webViewLink,
+                                            size: st.attachment!.sizeBytes,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F3EDE2] border border-[#E5DDD0] hover:border-[#8B1E24] text-[11px] font-semibold text-[#8B1E24] cursor-pointer"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        <span>{st.attachment.name} · წაკითხვა</span>
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
-
-                                <h5 className="text-sm sm:text-base font-semibold text-[#1C1917]">
-                                  {st.studentName}
-                                </h5>
-
-                                <p className="text-xs text-[#57534E] flex flex-wrap gap-x-3 gap-y-0.5">
-                                  <span>
-                                    მშობელი:{' '}
-                                    <strong className="font-medium text-[#1C1917]">{st.parentName}</strong>
-                                  </span>
-                                  {st.phone && <span>ტელ: {st.phone}</span>}
-                                  {st.email && <span>{st.email}</span>}
-                                  {st.enrolledDate && <span>ჩარიცხვა: {st.enrolledDate}</span>}
-                                </p>
-
-                                {st.generalNotes && (
-                                  <p className="text-xs text-[#57534E] bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-2.5 py-1.5">
-                                    {st.generalNotes}
-                                  </p>
-                                )}
-
-                                {st.attachment && (
-                                  <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleOpenFilePreview({
-                                          id: st.attachment!.fileId,
-                                          name: st.attachment!.name,
-                                          mimeType: st.attachment!.mimeType,
-                                          webViewLink: st.attachment!.webViewLink,
-                                          size: st.attachment!.sizeBytes,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F3EDE2] border border-[#E5DDD0] hover:border-[#8B1E24] text-[11px] font-semibold text-[#8B1E24] cursor-pointer"
-                                    >
-                                      <Eye className="w-3 h-3" />
-                                      <span>{st.attachment.name} · წაკითხვა</span>
-                                    </button>
-                                  </div>
-                                )}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1 shrink-0">

@@ -11,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -20,9 +21,11 @@ import {
   StudentAssignmentConfirmationStatus,
   StudentAssignmentTargetScope,
   StudentAssignmentType,
+  StudentMessage,
   StudentPortalAccount,
   StudentResetRequest,
 } from '../types';
+import type { StudentAttachmentPayload } from '../utils/studentAttachments';
 import {
   computeStudentAccountId,
   deriveStudentKeyHex,
@@ -178,10 +181,35 @@ export function subscribeAllStudentResetRequests(
   );
 }
 
+export function subscribeAllStudentMessages(
+  onData: (messages: StudentMessage[]) => void,
+  onError?: (err: unknown) => void,
+) {
+  const path = 'studentMessages';
+  return onSnapshot(
+    collection(db, path),
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<StudentMessage, 'id'>) }))
+        .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+      onData(items);
+    },
+    (err) => {
+      if (onError) {
+        console.error(`Firestore subscription error (${path}):`, err);
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    },
+  );
+}
+
 export async function provisionStudentPortalAccount(params: {
   username: string;
   displayName: string;
   groupName?: string;
+  photoUrl?: string;
   temporaryPassword: string;
   isActive?: boolean;
 }): Promise<{ accountId: string; normalizedUsername: string }> {
@@ -207,13 +235,17 @@ export async function provisionStudentPortalAccount(params: {
     const secretKeyHex = await deriveStudentKeyHex(params.temporaryPassword, passwordSalt);
     const passwordVerifier = await sha256Hex(secretKeyHex);
     const groupClean = (params.groupName || '').trim().slice(0, MAX_LENGTHS.category);
+    const cleanPhotoUrl =
+      params.photoUrl !== undefined
+        ? params.photoUrl.trim().slice(0, MAX_LENGTHS.url)
+        : undefined;
 
     if (existingSnap.exists()) {
       const existingData = existingSnap.data() as Partial<StudentPortalAccount>;
       if (existingData.username && existingData.username !== normalizedUsername) {
         throw new Error('ეს შესაყვანი სახელი უკვე დაკავებულია სხვა მოსწავლის მიერ.');
       }
-      await updateDoc(docRef, {
+      const updatePayload: Record<string, unknown> = {
         displayName: cleanDisplayName,
         groupName: groupClean,
         passwordSalt,
@@ -222,12 +254,17 @@ export async function provisionStudentPortalAccount(params: {
         mustChangePassword: true,
         isActive: params.isActive ?? true,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (cleanPhotoUrl !== undefined) {
+        updatePayload.photoUrl = cleanPhotoUrl;
+      }
+      await updateDoc(docRef, updatePayload);
     } else {
       await setDoc(docRef, {
         username: normalizedUsername,
         displayName: cleanDisplayName,
         groupName: groupClean,
+        photoUrl: cleanPhotoUrl || '',
         passwordSalt,
         passwordVerifier,
         lastProof: '',
@@ -249,19 +286,129 @@ export async function updateStudentPortalAccountMeta(
   updates: {
     displayName: string;
     groupName?: string;
+    photoUrl?: string;
     isActive: boolean;
   },
 ): Promise<void> {
   const path = `studentPortalAccounts/${accountId}`;
   try {
-    await updateDoc(doc(db, 'studentPortalAccounts', accountId), {
+    const payload: Record<string, unknown> = {
       displayName: updates.displayName.trim().slice(0, MAX_LENGTHS.name),
       groupName: (updates.groupName || '').trim().slice(0, MAX_LENGTHS.category),
       isActive: updates.isActive,
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (updates.photoUrl !== undefined) {
+      payload.photoUrl = updates.photoUrl.trim().slice(0, MAX_LENGTHS.url);
+    }
+    await updateDoc(doc(db, 'studentPortalAccounts', accountId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+function sanitizePublicStudentId(rawId: string): string {
+  const cleaned = rawId.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, MAX_LENGTHS.id);
+  return cleaned || `stu-${Date.now()}`;
+}
+
+export async function upsertPublicStudentProfile(params: {
+  id: string;
+  displayName: string;
+  photoUrl?: string;
+  isPublished: boolean;
+}): Promise<void> {
+  const docId = sanitizePublicStudentId(params.id);
+  const cleanName = params.displayName.trim().slice(0, MAX_LENGTHS.name);
+  if (!cleanName) return;
+  const cleanPhotoUrl = (params.photoUrl || '').trim().slice(0, MAX_LENGTHS.url);
+  const path = `publicStudents/${docId}`;
+  const docRef = doc(db, 'publicStudents', docId);
+
+  try {
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      await updateDoc(docRef, {
+        displayName: cleanName,
+        photoUrl: cleanPhotoUrl,
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        displayName: cleanName,
+        photoUrl: cleanPhotoUrl,
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deletePublicStudentProfile(rawId: string): Promise<void> {
+  const docId = sanitizePublicStudentId(rawId);
+  const path = `publicStudents/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'publicStudents', docId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function syncAllPublicStudents(
+  records: Array<{
+    id: string;
+    displayName: string;
+    photoUrl?: string;
+    isPublished: boolean;
+  }>,
+): Promise<number> {
+  const path = 'publicStudents';
+  try {
+    const existingSnap = await getDocs(collection(db, path));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const validRecords = records
+      .map((r) => ({
+        id: sanitizePublicStudentId(r.id),
+        displayName: r.displayName.trim().slice(0, MAX_LENGTHS.name),
+        photoUrl: (r.photoUrl || '').trim().slice(0, MAX_LENGTHS.url),
+        isPublished: Boolean(r.isPublished),
+      }))
+      .filter((r) => r.displayName.length > 0);
+
+    let synced = 0;
+    const chunkSize = 350;
+    for (let i = 0; i < validRecords.length; i += chunkSize) {
+      const chunk = validRecords.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const ref = doc(db, path, item.id);
+        if (existingIds.has(item.id)) {
+          batch.update(ref, {
+            displayName: item.displayName,
+            photoUrl: item.photoUrl,
+            isPublished: item.isPublished,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(ref, {
+            displayName: item.displayName,
+            photoUrl: item.photoUrl,
+            isPublished: item.isPublished,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        synced += 1;
+      }
+      await batch.commit();
+    }
+    return synced;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -417,6 +564,41 @@ export async function deleteStudentResetRequest(requestId: string): Promise<void
   const path = `studentResetRequests/${requestId}`;
   try {
     await deleteDoc(doc(db, 'studentResetRequests', requestId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function replyOrMarkStudentMessage(
+  messageId: string,
+  updates: {
+    status: 'unread' | 'read';
+    teacherReply?: string;
+  },
+): Promise<void> {
+  const path = `studentMessages/${messageId}`;
+  try {
+    const payload: Record<string, unknown> = {
+      status: updates.status,
+      updatedAt: serverTimestamp(),
+    };
+    if (updates.teacherReply !== undefined) {
+      const cleanReply = updates.teacherReply.trim().slice(0, 2000);
+      payload.teacherReply = cleanReply;
+      if (cleanReply) {
+        payload.repliedAt = serverTimestamp();
+      }
+    }
+    await updateDoc(doc(db, 'studentMessages', messageId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStudentMessage(messageId: string): Promise<void> {
+  const path = `studentMessages/${messageId}`;
+  try {
+    await deleteDoc(doc(db, 'studentMessages', messageId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -742,6 +924,7 @@ export async function confirmStudentAssignment(params: {
   account: StudentPortalAccount;
   status: StudentAssignmentConfirmationStatus;
   studentNote?: string;
+  attachment?: StudentAttachmentPayload | null;
 }): Promise<StudentAssignmentConfirmation> {
   const confirmationId = `${params.assignmentId}__${params.account.id}`;
   const path = `studentAssignmentConfirmations/${confirmationId}`;
@@ -752,12 +935,31 @@ export async function confirmStudentAssignment(params: {
     const cleanNote = (params.studentNote || '').trim().slice(0, 500);
     const cleanGroup = (params.account.groupName || '').trim().slice(0, 60);
 
+    const attachmentFields: Record<string, unknown> = {};
+    if (params.attachment === null) {
+      attachmentFields.attachmentName = '';
+      attachmentFields.attachmentMimeType = '';
+      attachmentFields.attachmentUrl = '';
+      attachmentFields.attachmentDataUrl = '';
+      attachmentFields.attachmentSizeBytes = 0;
+    } else if (params.attachment) {
+      attachmentFields.attachmentName = params.attachment.name.slice(0, 200);
+      attachmentFields.attachmentMimeType = params.attachment.mimeType.slice(0, 160);
+      attachmentFields.attachmentUrl = (params.attachment.url || '').slice(0, 500);
+      attachmentFields.attachmentDataUrl = (params.attachment.dataUrl || '').slice(0, 720000);
+      attachmentFields.attachmentSizeBytes = Math.max(
+        0,
+        Math.min(25000000, Math.round(params.attachment.sizeBytes || 0)),
+      );
+    }
+
     if (existing.exists()) {
       await updateDoc(docRef, {
         studentDisplayName: params.account.displayName.slice(0, 120),
         groupName: cleanGroup,
         status: params.status,
         studentNote: cleanNote,
+        ...attachmentFields,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -769,6 +971,7 @@ export async function confirmStudentAssignment(params: {
         groupName: cleanGroup,
         status: params.status,
         studentNote: cleanNote,
+        ...attachmentFields,
         confirmedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -781,5 +984,124 @@ export async function confirmStudentAssignment(params: {
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function sendStudentMessageToTeacher(params: {
+  account: StudentPortalAccount;
+  subject?: string;
+  message?: string;
+  attachment?: StudentAttachmentPayload | null;
+}): Promise<StudentMessage> {
+  const cleanMessage = (params.message || '').trim().slice(0, 4000);
+  const att = params.attachment || null;
+  if (!cleanMessage && !att) {
+    throw new Error('ჩაწერეთ შეტყობინება ან მიამაგრეთ ფაილი მასწავლებლისთვის.');
+  }
+
+  const rawSubject = (params.subject || '').trim();
+  const cleanSubject = (
+    rawSubject || (att ? `ფაილი: ${att.name}` : 'შეტყობინება მასწავლებელს')
+  ).slice(0, 180);
+
+  const cleanGroup = (params.account.groupName || '').trim().slice(0, 60);
+  const msgRef = doc(collection(db, 'studentMessages'));
+  const boxRef = doc(db, 'studentMessageBoxes', params.account.id);
+
+  const msgPayload: Record<string, unknown> = {
+    accountId: params.account.id,
+    studentUsername: params.account.username,
+    studentDisplayName: params.account.displayName.slice(0, 120),
+    groupName: cleanGroup,
+    subject: cleanSubject,
+    status: 'unread',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (cleanMessage) {
+    msgPayload.message = cleanMessage;
+  }
+
+  if (att) {
+    msgPayload.attachmentName = att.name.slice(0, 200);
+    msgPayload.attachmentMimeType = att.mimeType.slice(0, 160);
+    if (att.url) msgPayload.attachmentUrl = att.url.slice(0, 500);
+    if (att.dataUrl) msgPayload.attachmentDataUrl = att.dataUrl.slice(0, 720000);
+    msgPayload.attachmentSizeBytes = Math.max(
+      0,
+      Math.min(25000000, Math.round(att.sizeBytes || 0)),
+    );
+  }
+
+  try {
+    const boxSnap = await getDoc(boxRef);
+    const existingIds: string[] =
+      boxSnap.exists() && Array.isArray((boxSnap.data() as { messageIds?: unknown }).messageIds)
+        ? ((boxSnap.data() as { messageIds: unknown[] }).messageIds.filter(
+            (x): x is string => typeof x === 'string' && x.length > 0,
+          ))
+        : [];
+    const nextIds = [msgRef.id, ...existingIds.filter((id) => id !== msgRef.id)].slice(0, 50);
+
+    const batch = writeBatch(db);
+    batch.set(msgRef, msgPayload);
+    if (boxSnap.exists()) {
+      batch.update(boxRef, {
+        messageIds: nextIds,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(boxRef, {
+        accountId: params.account.id,
+        messageIds: nextIds,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+
+    const savedSnap = await getDoc(msgRef);
+    return {
+      id: msgRef.id,
+      ...(savedSnap.data() as Omit<StudentMessage, 'id'>),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `studentMessages/${msgRef.id}`);
+  }
+}
+
+export async function fetchStudentSentMessages(
+  account: StudentPortalAccount,
+): Promise<StudentMessage[]> {
+  const boxPath = `studentMessageBoxes/${account.id}`;
+  try {
+    const boxSnap = await getDoc(doc(db, 'studentMessageBoxes', account.id));
+    if (!boxSnap.exists()) return [];
+    const data = boxSnap.data() as { messageIds?: unknown };
+    const messageIds = Array.isArray(data.messageIds)
+      ? data.messageIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    if (messageIds.length === 0) return [];
+
+    const results = await Promise.all(
+      messageIds.map(async (id) => {
+        try {
+          const snap = await getDoc(doc(db, 'studentMessages', id));
+          if (!snap.exists()) return null;
+          return {
+            id: snap.id,
+            ...(snap.data() as Omit<StudentMessage, 'id'>),
+          } as StudentMessage;
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    return results
+      .filter((m): m is StudentMessage => m !== null)
+      .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, boxPath);
   }
 }

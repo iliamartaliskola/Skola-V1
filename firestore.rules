@@ -479,18 +479,29 @@ service cloud.firestore {
           'mustChangePassword', 'isActive', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'username', 'displayName', 'groupName', 'passwordSalt', 'passwordVerifier',
+          'username', 'displayName', 'groupName', 'photoUrl', 'passwordSalt', 'passwordVerifier',
           'lastProof', 'mustChangePassword', 'isActive', 'createdAt', 'updatedAt'
         ]) &&
         data.username is string && data.username.size() >= 2 && data.username.size() <= 60 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
         isOptionalString(data, 'groupName', 60) &&
+        isOptionalString(data, 'photoUrl', 500) &&
         data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 &&
         data.passwordVerifier is string && data.passwordVerifier.size() == 64 &&
         data.passwordVerifier.matches('^[a-f0-9]{64}$') &&
         isOptionalString(data, 'lastProof', 64) &&
         data.mustChangePassword is bool &&
         data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicStudent(data) {
+      return data.keys().hasAll(['displayName', 'isPublished', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['displayName', 'photoUrl', 'isPublished', 'createdAt', 'updatedAt']) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.isPublished is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -533,7 +544,10 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'assignmentId', 'accountId', 'studentUsername', 'studentDisplayName',
-          'groupName', 'status', 'studentNote', 'confirmedAt', 'updatedAt'
+          'groupName', 'status', 'studentNote',
+          'attachmentName', 'attachmentMimeType', 'attachmentUrl',
+          'attachmentDataUrl', 'attachmentSizeBytes',
+          'confirmedAt', 'updatedAt'
         ]) &&
         isValidId(data.assignmentId) &&
         isValidId(data.accountId) &&
@@ -542,7 +556,61 @@ service cloud.firestore {
         isOptionalString(data, 'groupName', 60) &&
         data.status in ['acknowledged', 'completed'] &&
         isOptionalString(data, 'studentNote', 500) &&
+        isOptionalString(data, 'attachmentName', 200) &&
+        isOptionalString(data, 'attachmentMimeType', 160) &&
+        isOptionalString(data, 'attachmentUrl', 500) &&
+        isOptionalString(data, 'attachmentDataUrl', 720000) &&
+        (!('attachmentSizeBytes' in data) || (data.attachmentSizeBytes is int && data.attachmentSizeBytes >= 0 && data.attachmentSizeBytes <= 25000000)) &&
         data.confirmedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentMessage(data) {
+      return data.keys().hasAll([
+          'accountId', 'studentUsername', 'studentDisplayName',
+          'subject', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'accountId', 'studentUsername', 'studentDisplayName', 'groupName',
+          'subject', 'message',
+          'attachmentName', 'attachmentMimeType', 'attachmentUrl',
+          'attachmentDataUrl', 'attachmentSizeBytes',
+          'status', 'teacherReply', 'repliedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.accountId) &&
+        data.studentUsername is string && data.studentUsername.size() >= 2 && data.studentUsername.size() <= 60 &&
+        data.studentDisplayName is string && data.studentDisplayName.size() >= 1 && data.studentDisplayName.size() <= 120 &&
+        isOptionalString(data, 'groupName', 60) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 180 &&
+        isOptionalString(data, 'message', 4000) &&
+        isOptionalString(data, 'attachmentName', 200) &&
+        isOptionalString(data, 'attachmentMimeType', 160) &&
+        isOptionalString(data, 'attachmentUrl', 500) &&
+        isOptionalString(data, 'attachmentDataUrl', 720000) &&
+        (!('attachmentSizeBytes' in data) || (data.attachmentSizeBytes is int && data.attachmentSizeBytes >= 0 && data.attachmentSizeBytes <= 25000000)) &&
+        (('message' in data && data.message.size() >= 1) || ('attachmentName' in data && data.attachmentName.size() >= 1)) &&
+        data.status in ['unread', 'read'] &&
+        isOptionalString(data, 'teacherReply', 2000) &&
+        (!('repliedAt' in data) || data.repliedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentMessageBox(data) {
+      return data.keys().hasAll([
+          'accountId', 'messageIds', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'accountId', 'messageIds', 'updatedAt'
+        ]) &&
+        isValidId(data.accountId) &&
+        data.messageIds is list &&
+        data.messageIds.size() <= 50 &&
+        (data.messageIds.size() == 0 || (
+          data.messageIds[0] is string &&
+          data.messageIds[0].size() >= 1 &&
+          data.messageIds[0].size() <= 128
+        )) &&
         data.updatedAt is timestamp;
     }
 
@@ -904,7 +972,7 @@ service cloud.firestore {
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'groupName', 'passwordSalt', 'passwordVerifier',
+              'displayName', 'groupName', 'photoUrl', 'passwordSalt', 'passwordVerifier',
               'lastProof', 'mustChangePassword', 'isActive', 'updatedAt'
             ])
           ) ||
@@ -954,7 +1022,8 @@ service cloud.firestore {
         incoming().confirmedAt == request.time &&
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/studentAssignments/$(incoming().assignmentId)) &&
-        exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId));
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)) &&
+        get(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)).data.isActive == true;
       allow update: if isValidId(confirmationId) &&
         isValidStudentAssignmentConfirmation(incoming()) &&
         incoming().assignmentId == existing().assignmentId &&
@@ -963,9 +1032,66 @@ service cloud.firestore {
         incoming().confirmedAt == existing().confirmedAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'studentDisplayName', 'groupName', 'status', 'studentNote', 'updatedAt'
+          'studentDisplayName', 'groupName', 'status', 'studentNote',
+          'attachmentName', 'attachmentMimeType', 'attachmentUrl',
+          'attachmentDataUrl', 'attachmentSizeBytes', 'updatedAt'
         ]);
       allow delete: if isValidId(confirmationId) && isAdmin();
+    }
+
+    // 15b. Student Direct Messages & File Attachments (Student Create, Admin Read/Reply/Delete)
+    match /studentMessages/{messageId} {
+      allow get: if isValidId(messageId);
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidStudentMessage(incoming()) &&
+        incoming().status == 'unread' &&
+        !('teacherReply' in incoming()) &&
+        !('repliedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)) &&
+        get(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)).data.isActive == true &&
+        get(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)).data.username == incoming().studentUsername;
+      allow update: if isValidId(messageId) && isAdmin() &&
+        isValidStudentMessage(incoming()) &&
+        incoming().accountId == existing().accountId &&
+        incoming().studentUsername == existing().studentUsername &&
+        incoming().studentDisplayName == existing().studentDisplayName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'teacherReply', 'repliedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 15c. Student Outbox Index (Per-Student Get by Account ID, Atomic Batch Update)
+    match /studentMessageBoxes/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(accountId) &&
+        isValidStudentMessageBox(incoming()) &&
+        incoming().accountId == accountId &&
+        incoming().updatedAt == request.time &&
+        incoming().messageIds.size() == 1 &&
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(accountId)) &&
+        get(/databases/$(database)/documents/studentPortalAccounts/$(accountId)).data.isActive == true &&
+        existsAfter(/databases/$(database)/documents/studentMessages/$(incoming().messageIds[0]));
+      allow update: if isValidId(accountId) &&
+        isValidStudentMessageBox(incoming()) &&
+        incoming().accountId == accountId &&
+        incoming().accountId == existing().accountId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['messageIds', 'updatedAt']) && (
+          isAdmin() || (
+            exists(/databases/$(database)/documents/studentPortalAccounts/$(accountId)) &&
+            get(/databases/$(database)/documents/studentPortalAccounts/$(accountId)).data.isActive == true &&
+            incoming().messageIds.size() >= 1 &&
+            existsAfter(/databases/$(database)/documents/studentMessages/$(incoming().messageIds[0]))
+          )
+        );
+      allow delete: if isValidId(accountId) && isAdmin();
     }
 
     // 16. Student Password Reset Requests (Student Create with Account Check, Admin Manage)
@@ -985,6 +1111,24 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt']);
       allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // 17. Public Students Showcase (PII-free: Display Name + Optional Photo Only)
+    match /publicStudents/{studentId} {
+      allow get: if isValidId(studentId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow create: if isValidId(studentId) && isAdmin() &&
+        isValidPublicStudent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId) && isAdmin() &&
+        isValidPublicStudent(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(studentId) && isAdmin();
     }
   }
 }

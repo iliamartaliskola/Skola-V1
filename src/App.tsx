@@ -30,6 +30,7 @@ import { ProjectReaderModal } from './components/ProjectReaderModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { StudentAdminPage } from './components/StudentAdminPage';
 import { StudentPortalPage } from './components/StudentPortalPage';
+import { StudentsShowcasePage } from './components/StudentsShowcasePage';
 import {
   INITIAL_BLOG_POSTS,
   INITIAL_BOOKS,
@@ -61,6 +62,7 @@ import {
   Poll,
   PollCounts,
   PublicDocument,
+  PublicStudent,
   SchoolEvent,
   SchoolSettings,
   ToastNotice,
@@ -108,6 +110,7 @@ function SchoolPlatform() {
   const [dbMaterials, setDbMaterials] = useState<ElectronicMaterial[]>([]);
   const [dbGallery, setDbGallery] = useState<GalleryItem[]>([]);
   const [dbPublicDocuments, setDbPublicDocuments] = useState<PublicDocument[]>([]);
+  const [dbPublicStudents, setDbPublicStudents] = useState<PublicStudent[]>([]);
   const [dbPartners, setDbPartners] = useState<Partner[]>([]);
   const [dbPolls, setDbPolls] = useState<Poll[]>([]);
   const [deviceVoterId, setDeviceVoterId] = useState<string>(() => getCachedDeviceVoterId() || '');
@@ -180,6 +183,10 @@ function SchoolPlatform() {
       'publicDocuments',
       setDbPublicDocuments,
     );
+    const unsubPublicStudents = subscribePublicCollection<PublicStudent>(
+      'publicStudents',
+      setDbPublicStudents,
+    );
     const unsubPartners = subscribePublicCollection<Partner>('partners', setDbPartners);
     const unsubPolls = subscribePublicCollection<Poll>('polls', setDbPolls);
 
@@ -193,6 +200,7 @@ function SchoolPlatform() {
       unsubMaterials();
       unsubGallery();
       unsubPublicDocs();
+      unsubPublicStudents();
       unsubPartners();
       unsubPolls();
     };
@@ -240,6 +248,10 @@ function SchoolPlatform() {
   const galleryItems = dbGallery.length > 0 ? dbGallery : INITIAL_GALLERY;
   const publicDocuments =
     dbPublicDocuments.length > 0 ? dbPublicDocuments : INITIAL_PUBLIC_DOCUMENTS;
+  const publicStudents = dbPublicStudents
+    .filter((s) => s.isPublished !== false && Boolean(s.displayName?.trim()))
+    .slice()
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, 'ka'));
   const partners = dbPartners.length > 0 ? dbPartners : INITIAL_PARTNERS;
   const polls: Poll[] =
     dbPolls.length > 0
@@ -783,6 +795,10 @@ function SchoolPlatform() {
       openPageView('about');
       return true;
     }
+    if (clean === '/students' || clean === '/moswavleebi') {
+      openPageView('students');
+      return true;
+    }
     if (clean === '/projects') {
       openPageView('projects');
       return true;
@@ -898,9 +914,20 @@ function SchoolPlatform() {
             settings={settings}
             publicDocuments={publicDocuments}
             galleryItems={galleryItems}
+            publicStudents={publicStudents}
             onSelectGallery={handleSelectGallery}
             onOpenFullGallery={() => openPageView('gallery')}
+            onOpenStudentsPage={() => openPageView('students')}
             onNavigateToSection={scrollToSection}
+            onBackHome={() => openPageView('home')}
+          />
+        </main>
+      ) : pageView === 'students' ? (
+        <main className="flex-1 flex flex-col">
+          <StudentsShowcasePage
+            lang={lang}
+            students={publicStudents}
+            onBackAbout={() => openPageView('about')}
             onBackHome={() => openPageView('home')}
           />
         </main>

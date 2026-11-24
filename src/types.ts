@@ -402,6 +402,8 @@ export interface ChancelleryStudentRecord {
   groupName?: string;
   portalAccountId?: string;
   portalUsername?: string;
+  photoUrl?: string;
+  showInPublicShowcase?: boolean;
   parentName: string;
   phone: string;
   email: string;
@@ -452,11 +454,22 @@ export interface StudentPortalAccount {
   username: string;
   displayName: string;
   groupName?: string;
+  photoUrl?: string;
   passwordSalt: string;
   passwordVerifier: string;
   lastProof?: string;
   mustChangePassword: boolean;
   isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicStudent {
+  id: string;
+  displayName: string;
+  photoUrl?: string;
+  isPublished: boolean;
+  isSeedOnly?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -491,7 +504,32 @@ export interface StudentAssignmentConfirmation {
   groupName?: string;
   status: StudentAssignmentConfirmationStatus;
   studentNote?: string;
+  attachmentName?: string;
+  attachmentMimeType?: string;
+  attachmentUrl?: string;
+  attachmentDataUrl?: string;
+  attachmentSizeBytes?: number;
   confirmedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StudentMessage {
+  id: string;
+  accountId: string;
+  studentUsername: string;
+  studentDisplayName: string;
+  groupName?: string;
+  subject: string;
+  message?: string;
+  attachmentName?: string;
+  attachmentMimeType?: string;
+  attachmentUrl?: string;
+  attachmentDataUrl?: string;
+  attachmentSizeBytes?: number;
+  status: 'unread' | 'read';
+  teacherReply?: string;
+  repliedAt?: unknown;
+  createdAt?: unknown;
   updatedAt?: unknown;
 }
 

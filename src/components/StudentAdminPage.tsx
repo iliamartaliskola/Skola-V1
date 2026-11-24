@@ -12,6 +12,7 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -33,6 +34,7 @@ import {
 import {
   subscribeAllAssignmentConfirmations,
   subscribeAllStudentAssignments,
+  subscribeAllStudentMessages,
   subscribeAllStudentPortalAccounts,
   subscribeAllStudentResetRequests,
   updateStudentPortalAccountMeta,
@@ -43,6 +45,7 @@ import {
   Language,
   StudentAssignment,
   StudentAssignmentConfirmation,
+  StudentMessage,
   StudentPortalAccount,
   StudentResetRequest,
 } from '../types';
@@ -94,6 +97,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
   const [assignments, setAssignments] = useState<StudentAssignment[]>([]);
   const [confirmations, setConfirmations] = useState<StudentAssignmentConfirmation[]>([]);
   const [resetRequests, setResetRequests] = useState<StudentResetRequest[]>([]);
+  const [studentMessages, setStudentMessages] = useState<StudentMessage[]>([]);
   const [rulesPermissionBlocked, setRulesPermissionBlocked] = useState(false);
 
   // Optional Drive State (only needed for attaching/creating Drive docs/slides)
@@ -154,12 +158,16 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
     const unsubReset = subscribeAllStudentResetRequests((items) => {
       setResetRequests(items);
     }, handleSubErr);
+    const unsubMsgs = subscribeAllStudentMessages((items) => {
+      setStudentMessages(items);
+    }, handleSubErr);
 
     return () => {
       unsubAcc();
       unsubAssign();
       unsubConf();
       unsubReset();
+      unsubMsgs();
     };
   }, [isOpen, isAuthorizedAdmin]);
 
@@ -312,6 +320,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
   };
 
   const pendingResetsCount = resetRequests.filter((r) => r.status === 'pending').length;
+  const unreadMessagesCount = studentMessages.filter((m) => m.status === 'unread').length;
 
   const navItems: Array<{
     key: StudentPortalAdminTab;
@@ -325,6 +334,13 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
       label: 'დავალებები და მასალები',
       icon: ClipboardList,
       count: assignments.length,
+    },
+    {
+      key: 'messages',
+      label: 'მოსწავლის წერილები',
+      icon: MessageSquare,
+      count: unreadMessagesCount > 0 ? unreadMessagesCount : studentMessages.length,
+      hasAlert: unreadMessagesCount > 0,
     },
     {
       key: 'compose',
@@ -633,6 +649,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
                 assignments={assignments}
                 confirmations={confirmations}
                 resetRequests={resetRequests}
+                studentMessages={studentMessages}
                 rulesPermissionBlocked={rulesPermissionBlocked}
                 onOpenStudentAccessModal={(st) => setPortalModalStudent(st)}
                 onQuickGroupSync={handleQuickGroupSync}

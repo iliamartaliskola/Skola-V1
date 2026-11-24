@@ -1,6 +1,7 @@
 export type PageView =
   | 'home'
   | 'about'
+  | 'students'
   | 'library'
   | 'materials'
   | 'blog'
@@ -59,6 +60,7 @@ export const routePaths = {
   kancelaria: () => '/mmartveli/kancelaria',
   studentAdmin: () => '/mmartveli/moswavle',
   about: () => '/about',
+  students: () => '/students',
   projects: (view?: 'list' | 'calendar') =>
     view === 'calendar' ? '/projects?view=calendar' : '/projects',
   project: (id: string) => `/projects/${encodeURIComponent(id)}`,
@@ -79,6 +81,8 @@ export function getPageViewPath(pageView: PageView, sectionId?: string): string 
   switch (pageView) {
     case 'about':
       return routePaths.about();
+    case 'students':
+      return routePaths.students();
     case 'projects':
       return routePaths.projects();
     case 'library':
@@ -154,6 +158,8 @@ export function parseCurrentRoute(): ParsedRoute {
   if (!admin && !kancelaria && !studentAdmin) {
     if (first === 'about') {
       pageView = 'about';
+    } else if (first === 'students' || first === 'moswavleebi') {
+      pageView = 'students';
     } else if (first === 'projects') {
       pageView = 'projects';
       if (second) projectId = second;
@@ -184,6 +190,8 @@ export function parseCurrentRoute(): ParsedRoute {
       }
     } else if (hash === '#about') {
       pageView = 'about';
+    } else if (hash === '#students' || hash === '#moswavleebi') {
+      pageView = 'students';
     } else if (hash === '#library') {
       pageView = 'library';
     } else if (hash === '#materials') {

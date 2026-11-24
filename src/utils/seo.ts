@@ -76,6 +76,23 @@ const PAGE_SUBTITLES: Record<
         'Vitoria-Gasteizko San Ilia Martali Parrokiako Eskolaren sorrera-historia, barne araudia, onarpen baldintzak eta dokumentu publikoak.',
     },
   },
+  students: {
+    ka: {
+      title: 'ჩვენი მოსწავლეები — სამრევლო სკოლის მოსწავლეთა გალერეა',
+      description:
+        'ვიტორია-გასტეიზის წმ. ილია მართლის სახელობის სამრევლო სკოლის ჩარიცხული მოსწავლეები.',
+    },
+    es: {
+      title: 'Nuestros Alumnos — Galería Escolar',
+      description:
+        'Galería de alumnos de la Escuela Parroquial San Ilia Martali en Vitoria-Gasteiz.',
+    },
+    eu: {
+      title: 'Gure Ikasleak — Eskolako Galeria',
+      description:
+        'Vitoria-Gasteizko San Ilia Martali Parrokiako Eskolako ikasleen galeria.',
+    },
+  },
   library: {
     ka: {
       title: 'ბიბლიოთეკა და წიგნების კატალოგი',
@@ -244,21 +261,23 @@ export function syncDocumentSeo(params: {
       ? '/'
       : pageView === 'about'
         ? routePaths.about()
-        : pageView === 'library'
-          ? routePaths.library()
-          : pageView === 'materials'
-            ? routePaths.materials()
-            : pageView === 'projects'
-              ? routePaths.projects()
-              : pageView === 'blog'
-                ? routePaths.blog()
-                : pageView === 'student'
-                  ? routePaths.studentPortal()
-                  : pageView === 'privacy'
-                    ? routePaths.privacy()
-                    : pageView === 'terms'
-                      ? routePaths.terms()
-                      : routePaths.gallery()
+        : pageView === 'students'
+          ? routePaths.students()
+          : pageView === 'library'
+            ? routePaths.library()
+            : pageView === 'materials'
+              ? routePaths.materials()
+              : pageView === 'projects'
+                ? routePaths.projects()
+                : pageView === 'blog'
+                  ? routePaths.blog()
+                  : pageView === 'student'
+                    ? routePaths.studentPortal()
+                    : pageView === 'privacy'
+                      ? routePaths.privacy()
+                      : pageView === 'terms'
+                        ? routePaths.terms()
+                        : routePaths.gallery()
   }`;
 
   if (selectedPost) {

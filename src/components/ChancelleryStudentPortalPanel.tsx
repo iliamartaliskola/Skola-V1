@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -13,10 +14,12 @@ import {
   FolderOpen,
   GraduationCap,
   HardDrive,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Mail,
   MessageSquare,
+  Paperclip,
   Pencil,
   Plus,
   Presentation,
@@ -35,6 +38,7 @@ import {
   StudentAssignmentConfirmation,
   StudentAssignmentTargetScope,
   StudentAssignmentType,
+  StudentMessage,
   StudentPortalAccount,
   StudentResetRequest,
 } from '../types';
@@ -50,13 +54,17 @@ import {
 import {
   createStudentAssignment,
   deleteStudentAssignment,
+  deleteStudentMessage,
   deleteStudentResetRequest,
   doesAssignmentMatchStudent,
   provisionStudentPortalAccount,
+  replyOrMarkStudentMessage,
   resolveStudentResetRequest,
   updateStudentAssignment,
   updateStudentPortalAccountMeta,
+  upsertPublicStudentProfile,
 } from '../services/studentPortalService';
+import { ImageUploadField } from './ImageUploadField';
 import {
   copyFirestoreRulesToClipboard,
   formatFirestoreUiError,
@@ -68,8 +76,15 @@ import {
   STUDENT_GROUPS_PRESET,
   suggestStudentUsername,
 } from '../utils/studentCrypto';
+import {
+  formatFileSizeLabel,
+  getAttachmentSource,
+  isImageAttachment,
+  isPdfAttachment,
+  triggerStudentAttachmentDownload,
+} from '../utils/studentAttachments';
 
-export type StudentPortalAdminTab = 'assignments' | 'compose' | 'groups' | 'resets';
+export type StudentPortalAdminTab = 'assignments' | 'messages' | 'compose' | 'groups' | 'resets';
 
 export interface ConfirmRequestPayload {
   title: string;
@@ -97,6 +112,8 @@ interface StudentPortalAccessModalProps {
     accountId: string;
     username: string;
     groupName?: string;
+    photoUrl?: string;
+    showInPublicShowcase?: boolean;
   }) => Promise<void>;
   onSuccess: (msg: string) => void;
   onError: (msg: string) => void;
@@ -122,6 +139,12 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
   const [groupName, setGroupName] = useState(
     () => existingAccount?.groupName || student?.groupName || 'ჯგუფი 1',
   );
+  const [photoUrl, setPhotoUrl] = useState(
+    () => existingAccount?.photoUrl || student?.photoUrl || '',
+  );
+  const [showInShowcase, setShowInShowcase] = useState(
+    () => student?.showInPublicShowcase ?? true,
+  );
   const [tempPassword, setTempPassword] = useState(() => generateTemporaryPassword(8));
   const [isActive, setIsActive] = useState(() => existingAccount?.isActive ?? true);
   const [saving, setSaving] = useState(false);
@@ -140,11 +163,13 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
     setSaving(true);
     setPermissionBlocked(false);
     const cleanDisplayName = displayName.trim() || student.studentName;
+    const cleanPhoto = photoUrl.trim();
     try {
       const { accountId, normalizedUsername } = await provisionStudentPortalAccount({
         username,
         displayName: cleanDisplayName,
         groupName,
+        photoUrl: cleanPhoto,
         temporaryPassword: tempPassword,
         isActive,
       });
@@ -153,7 +178,21 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
         accountId,
         username: normalizedUsername,
         groupName: groupName.trim() || undefined,
+        photoUrl: cleanPhoto || undefined,
+        showInPublicShowcase: showInShowcase,
       });
+      if (isStandaloneNew) {
+        try {
+          await upsertPublicStudentProfile({
+            id: accountId,
+            displayName: cleanDisplayName,
+            photoUrl: cleanPhoto,
+            isPublished: isActive && showInShowcase,
+          });
+        } catch {
+          // Non-fatal if publicStudents rules pending
+        }
+      }
       setIssuedResult({
         displayName: cleanDisplayName,
         username: normalizedUsername,
@@ -414,15 +453,38 @@ export const StudentPortalAccessModal: React.FC<StudentPortalAccessModalProps> =
               />
             </div>
 
-            <label className="flex items-center gap-2 min-h-[40px] text-xs text-[#1C1917] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-[#D6CCB9] text-[#8B1E24]"
-              />
-              <span>ანგარიში აქტიურია</span>
-            </label>
+            <ImageUploadField
+              lang="ka"
+              label="მოსწავლის ფოტო (ImgBB · აისახება პორტალზე)"
+              value={photoUrl}
+              onChange={setPhotoUrl}
+              onUploadSuccess={onSuccess}
+              onUploadError={onError}
+            />
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-2 min-h-[36px] text-xs text-[#1C1917] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#D6CCB9] text-[#8B1E24]"
+                />
+                <span>ანგარიში აქტიურია</span>
+              </label>
+
+              {isStandaloneNew && (
+                <label className="flex items-center gap-2 min-h-[36px] text-xs text-[#1C1917] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showInShowcase}
+                    onChange={(e) => setShowInShowcase(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#D6CCB9] text-[#8B1E24]"
+                  />
+                  <span>გამოჩნდეს „ჩვენი მოსწავლეები“ (/about) გალერეაში</span>
+                </label>
+              )}
+            </div>
 
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
               <button
@@ -460,6 +522,7 @@ interface ChancelleryStudentPortalPanelProps {
   assignments: StudentAssignment[];
   confirmations: StudentAssignmentConfirmation[];
   resetRequests: StudentResetRequest[];
+  studentMessages?: StudentMessage[];
   rulesPermissionBlocked?: boolean;
   onOpenStudentAccessModal: (student: ChancelleryStudentRecord) => void;
   onQuickGroupSync: (account: StudentPortalAccount, newGroup: string) => Promise<void>;
@@ -500,6 +563,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
   assignments,
   confirmations,
   resetRequests,
+  studentMessages = [],
   rulesPermissionBlocked = false,
   onOpenStudentAccessModal,
   onQuickGroupSync,
@@ -539,6 +603,16 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
   // Reset Request quick-issued password display
   const [resolvedBanner, setResolvedBanner] = useState<IssuedCredentialsBanner | null>(null);
   const [resolvingReqId, setResolvingReqId] = useState<string | null>(null);
+
+  // Student Messages tab state
+  const [messageFilter, setMessageFilter] = useState<'all' | 'unread'>('all');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [savingReplyId, setSavingReplyId] = useState<string | null>(null);
+  const [previewStudentAttachment, setPreviewStudentAttachment] = useState<{
+    name: string;
+    mimeType: string;
+    src: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -1307,28 +1381,72 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                             {targetedAccounts.map((acc) => {
                               const conf = confByAccount.get(acc.id);
+                              const confAttSrc = conf ? getAttachmentSource(conf) : '';
+                              const confIsImg = conf
+                                ? isImageAttachment(conf.attachmentMimeType, conf.attachmentName, confAttSrc)
+                                : false;
+                              const confIsPdf = conf
+                                ? isPdfAttachment(conf.attachmentMimeType, conf.attachmentName)
+                                : false;
+
                               return (
                                 <div
                                   key={acc.id}
-                                  className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                                  className="bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg px-3 py-2 flex items-start justify-between gap-2 text-xs"
                                 >
-                                  <div className="min-w-0">
-                                    <span className="font-semibold text-[#1C1917]">
-                                      {acc.displayName}
-                                    </span>
-                                    {acc.groupName && (
-                                      <span className="ml-1.5 text-[11px] text-[#57534E]">
-                                        ({acc.groupName})
+                                  <div className="min-w-0 space-y-1">
+                                    <div>
+                                      <span className="font-semibold text-[#1C1917]">
+                                        {acc.displayName}
                                       </span>
-                                    )}
+                                      {acc.groupName && (
+                                        <span className="ml-1.5 text-[11px] text-[#57534E]">
+                                          ({acc.groupName})
+                                        </span>
+                                      )}
+                                    </div>
                                     {conf?.studentNote && (
-                                      <p className="text-[11px] text-[#57534E] mt-0.5">
+                                      <p className="text-[11px] text-[#57534E]">
                                         კომენტარი: „{conf.studentNote}“
                                       </p>
                                     )}
+                                    {conf?.attachmentName && confAttSrc && (
+                                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                        {(confIsImg || confIsPdf) && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPreviewStudentAttachment({
+                                                name: conf.attachmentName!,
+                                                mimeType: conf.attachmentMimeType || '',
+                                                src: confAttSrc,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B1E24] hover:underline cursor-pointer"
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            <span className="truncate max-w-[180px]">
+                                              {conf.attachmentName}
+                                            </span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => triggerStudentAttachmentDownload(conf)}
+                                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1C1917] hover:text-[#8B1E24] cursor-pointer"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          <span>
+                                            {confIsImg || confIsPdf
+                                              ? 'ჩამოტვირთვა'
+                                              : conf.attachmentName}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                   {conf ? (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 pt-0.5">
                                       <CheckCircle2 className="w-3.5 h-3.5" />
                                       <span>
                                         {conf.status === 'completed'
@@ -1337,7 +1455,7 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                                       </span>
                                     </span>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 text-[11px] text-[#78716C] shrink-0">
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-[#78716C] shrink-0 pt-0.5">
                                       <Clock className="w-3.5 h-3.5" />
                                       <span>მომლოდინე</span>
                                     </span>
@@ -1753,24 +1871,34 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
                     key={acc.id}
                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-[#1C1917]">
-                          {acc.displayName}
-                        </span>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#F3EDE2] text-[#8B1E24]">
-                          @{acc.username}
-                        </span>
-                        {!acc.isActive && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-red-50 text-[#8B1E24]">
-                            გათიშულია
+                    <div className="min-w-0 flex items-center gap-3">
+                      {acc.photoUrl && (
+                        <img
+                          src={acc.photoUrl}
+                          alt={acc.displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 rounded-lg object-cover border border-[#E5DDD0] shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm text-[#1C1917]">
+                            {acc.displayName}
                           </span>
-                        )}
-                        {acc.mustChangePassword && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                            დროებითი პაროლი
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#F3EDE2] text-[#8B1E24]">
+                            @{acc.username}
                           </span>
-                        )}
+                          {!acc.isActive && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-red-50 text-[#8B1E24]">
+                              გათიშულია
+                            </span>
+                          )}
+                          {acc.mustChangePassword && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                              დროებითი პაროლი
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1909,6 +2037,332 @@ export const ChancelleryStudentPortalPanel: React.FC<ChancelleryStudentPortalPan
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 5: STUDENT MESSAGES & ATTACHMENTS */}
+      {activeTab === 'messages' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1C1917]">
+                მოსწავლის წერილები და გაგზავნილი ფაილები ({studentMessages.length})
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                აქ გამოჩნდება მოსწავლეების გამოგზავნილი შეტყობინებები, ფოტოები და დოკუმენტები.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMessageFilter('all')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  messageFilter === 'all'
+                    ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                ყველა ({studentMessages.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMessageFilter('unread')}
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  messageFilter === 'unread'
+                    ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
+                    : 'bg-white text-[#57534E] border-[#E5DDD0]'
+                }`}
+              >
+                წაუკითხავი ({studentMessages.filter((m) => m.status === 'unread').length})
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const visibleMsgs =
+              messageFilter === 'unread'
+                ? studentMessages.filter((m) => m.status === 'unread')
+                : studentMessages;
+            if (visibleMsgs.length === 0) {
+              return (
+                <div className="bg-white border border-[#E5DDD0] rounded-xl p-10 text-center space-y-2">
+                  <MessageSquare className="w-8 h-8 text-[#8B1E24]/50 mx-auto" />
+                  <p className="text-sm text-[#57534E]">
+                    {messageFilter === 'unread'
+                      ? 'წაუკითხავი წერილები ამ ეტაპზე არ არის.'
+                      : 'მოსწავლეებისგან გამოგზავნილი წერილები ჯერ არ არის.'}
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {visibleMsgs.map((msg) => {
+                  const attSrc = getAttachmentSource(msg);
+                  const isImg = isImageAttachment(msg.attachmentMimeType, msg.attachmentName, attSrc);
+                  const isPdf = isPdfAttachment(msg.attachmentMimeType, msg.attachmentName);
+                  const draftValue =
+                    replyDrafts[msg.id] !== undefined ? replyDrafts[msg.id] : msg.teacherReply || '';
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`bg-white border rounded-xl p-4 sm:p-5 space-y-3 ${
+                        msg.status === 'unread'
+                          ? 'border-[#E5DDD0] border-l-4 border-l-[#8B1E24]'
+                          : 'border-[#E5DDD0]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2.5">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-bold text-[#1C1917]">
+                              {msg.studentDisplayName}
+                            </span>
+                            <span className="font-mono text-[#8B1E24]">@{msg.studentUsername}</span>
+                            {msg.groupName && (
+                              <span className="px-2 py-0.5 rounded bg-[#F3EDE2] text-[#1C1917] font-medium">
+                                {msg.groupName}
+                              </span>
+                            )}
+                            {msg.status === 'unread' ? (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold text-[11px]">
+                                წაუკითხავი
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold text-[11px]">
+                                წაკითხულია
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-display text-base font-bold text-[#1C1917]">
+                            {msg.subject}
+                          </h4>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await replyOrMarkStudentMessage(msg.id, {
+                                  status: msg.status === 'unread' ? 'read' : 'unread',
+                                });
+                              } catch (err) {
+                                onError(formatFirestoreUiError(err, 'სტატუსის განახლება ვერ მოხერხდა'));
+                              }
+                            }}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5DDD0] bg-[#FBF9F5] hover:bg-[#F3EDE2] text-[11px] font-semibold text-[#1C1917] cursor-pointer"
+                          >
+                            {msg.status === 'unread' ? 'წაკითხულად მონიშვნა' : 'წაუკითხავად მონიშვნა'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onRequestConfirm({
+                                title: 'წავშალოთ მოსწავლის წერილი?',
+                                description: 'შეტყობინება და მასზე მიმაგრებული ფაილი სამუდამოდ წაიშლება.',
+                                detailItems: [`${msg.studentDisplayName} — ${msg.subject}`],
+                                confirmLabel: 'წაშლა',
+                                isDanger: true,
+                                onConfirm: async () => {
+                                  await deleteStudentMessage(msg.id);
+                                  onSuccess('შეტყობინება წაიშალა');
+                                },
+                              })
+                            }
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#57534E] hover:text-[#8B1E24] hover:bg-red-50 cursor-pointer"
+                            title="წაშლა"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {msg.message && (
+                        <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed whitespace-pre-wrap">
+                          {msg.message}
+                        </p>
+                      )}
+
+                      {msg.attachmentName && attSrc && (
+                        <div className="space-y-2 pt-1">
+                          {isImg && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewStudentAttachment({
+                                  name: msg.attachmentName!,
+                                  mimeType: msg.attachmentMimeType || 'image/jpeg',
+                                  src: attSrc,
+                                })
+                              }
+                              className="block max-w-xs rounded-lg border border-[#E5DDD0] overflow-hidden cursor-pointer hover:border-[#8B1E24]"
+                            >
+                              <img
+                                src={attSrc}
+                                alt={msg.attachmentName}
+                                className="max-h-48 w-auto object-contain bg-[#FBF9F5]"
+                              />
+                            </button>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#1C1917]">
+                              {isImg ? (
+                                <ImageIcon className="w-3.5 h-3.5 text-[#8B1E24]" />
+                              ) : (
+                                <Paperclip className="w-3.5 h-3.5 text-[#8B1E24]" />
+                              )}
+                              <span>{msg.attachmentName}</span>
+                              {msg.attachmentSizeBytes ? (
+                                <span className="text-[#78716C]">
+                                  ({formatFileSizeLabel(msg.attachmentSizeBytes)})
+                                </span>
+                              ) : null}
+                            </span>
+
+                            {(isImg || isPdf) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewStudentAttachment({
+                                    name: msg.attachmentName!,
+                                    mimeType: msg.attachmentMimeType || '',
+                                    src: attSrc,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F3EDE2] hover:bg-[#EAE1D2] text-[11px] font-semibold text-[#8B1E24] cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>ნახვა</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => triggerStudentAttachmentDownload(msg)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#D6CCB9] bg-white hover:border-[#8B1E24] text-[11px] font-semibold text-[#1C1917] cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>ჩამოტვირთვა</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Teacher Reply Box */}
+                      <div className="pt-3 border-t border-[#F4EFE6] space-y-2">
+                        <label className="block text-[11px] font-semibold text-[#57534E]">
+                          მასწავლებლის პასუხი (მოსწავლე იხილავს თავის პორტალზე):
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            maxLength={2000}
+                            value={draftValue}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))
+                            }
+                            placeholder="ჩაწერეთ მოკლე პასუხი ან შეფასება მოსწავლისთვის..."
+                            className="flex-1 min-h-[40px] px-3 py-1.5 text-base sm:text-xs bg-[#FBF9F5] border border-[#E5DDD0] rounded-lg focus:bg-white focus:border-[#8B1E24] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingReplyId === msg.id || !draftValue.trim()}
+                            onClick={async () => {
+                              setSavingReplyId(msg.id);
+                              try {
+                                await replyOrMarkStudentMessage(msg.id, {
+                                  status: 'read',
+                                  teacherReply: draftValue,
+                                });
+                                onSuccess(`პასუხი გაეგზავნა მოსწავლეს (${msg.studentDisplayName})`);
+                              } catch (err) {
+                                onError(
+                                  formatFirestoreUiError(err, 'პასუხის შენახვა ვერ მოხერხდა'),
+                                );
+                              } finally {
+                                setSavingReplyId(null);
+                              }
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-[#8B1E24] hover:bg-[#70161B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer shrink-0"
+                          >
+                            {savingReplyId === msg.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5" />
+                            )}
+                            <span>პასუხის გაგზავნა</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Preview Modal for Student-Uploaded Image or PDF */}
+      {previewStudentAttachment && (
+        <div
+          className="fixed inset-0 z-[76] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewStudentAttachment(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E5DDD0] rounded-2xl max-w-4xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
+          >
+            <div className="px-4 py-3 border-b border-[#E5DDD0] bg-[#FBF9F5] flex items-center justify-between gap-3">
+              <span className="font-display text-sm font-bold text-[#1C1917] truncate">
+                {previewStudentAttachment.name}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewStudentAttachment.src}
+                  download={previewStudentAttachment.name}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8B1E24] text-white text-xs font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ჩამოტვირთვა</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewStudentAttachment(null)}
+                  className="px-3 py-1.5 rounded-lg bg-[#1C1917] text-white text-xs font-semibold cursor-pointer"
+                >
+                  დახურვა
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-auto p-4 bg-[#FBF9F5]/60 flex items-center justify-center">
+              {isPdfAttachment(
+                previewStudentAttachment.mimeType,
+                previewStudentAttachment.name,
+              ) ? (
+                <iframe
+                  title={previewStudentAttachment.name}
+                  src={previewStudentAttachment.src}
+                  className="w-full h-[70dvh] rounded-lg border border-[#E5DDD0] bg-white"
+                />
+              ) : (
+                <img
+                  src={previewStudentAttachment.src}
+                  alt={previewStudentAttachment.name}
+                  className="max-h-[75dvh] max-w-full object-contain rounded-lg"
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

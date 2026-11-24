@@ -1,20 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
   FileText,
+  GraduationCap,
   Image as ImageIcon,
   Layers,
   Mail,
   MapPin,
+  Pause,
   Phone,
+  Play,
 } from 'lucide-react';
 import { INITIAL_ABOUT_FALLBACK } from '../data/initialContent';
 import { pickLocalized, TRANSLATIONS } from '../locales';
-import { GalleryItem, Language, PublicDocument, SchoolSettings } from '../types';
+import { GalleryItem, Language, PublicDocument, PublicStudent, SchoolSettings } from '../types';
 import { isSafeHref } from '../utils/richText';
 import { routePaths } from '../utils/routing';
 import { RichTextContent } from './RichTextContent';
@@ -24,10 +29,22 @@ interface AboutPageProps {
   settings: SchoolSettings;
   publicDocuments: PublicDocument[];
   galleryItems: GalleryItem[];
+  publicStudents: PublicStudent[];
   onSelectGallery: (item: GalleryItem) => void;
   onOpenFullGallery: () => void;
+  onOpenStudentsPage: () => void;
   onNavigateToSection: (sectionId: string) => void;
   onBackHome: () => void;
+}
+
+function getStudentInitials(displayName: string): string {
+  const parts = displayName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'ს';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
 }
 
 export const AboutPage: React.FC<AboutPageProps> = ({
@@ -35,13 +52,42 @@ export const AboutPage: React.FC<AboutPageProps> = ({
   settings,
   publicDocuments,
   galleryItems,
+  publicStudents,
   onSelectGallery,
   onOpenFullGallery,
+  onOpenStudentsPage,
   onNavigateToSection,
   onBackHome,
 }) => {
   const t = TRANSLATIONS[lang];
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [failedStudentPhotos, setFailedStudentPhotos] = useState<Record<string, boolean>>({});
+  const [autoScrollStudents, setAutoScrollStudents] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  const [studentsScrollPaused, setStudentsScrollPaused] = useState(false);
+  const studentsScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!autoScrollStudents || studentsScrollPaused || publicStudents.length <= 2) return;
+    const interval = window.setInterval(() => {
+      const el = studentsScrollRef.current;
+      if (!el) return;
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll <= 10) return;
+      if (el.scrollLeft + 2 >= maxScroll) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: 250, behavior: 'smooth' });
+      }
+    }, 3400);
+    return () => window.clearInterval(interval);
+  }, [autoScrollStudents, studentsScrollPaused, publicStudents.length]);
+
+  const scrollStudentsRibbon = (direction: -1 | 1) => {
+    studentsScrollRef.current?.scrollBy({ left: direction * 270, behavior: 'smooth' });
+  };
 
   const resolveAboutText = (
     key: 'aboutHistory' | 'aboutRules' | 'aboutAdmissions' | 'aboutOther',
@@ -96,6 +142,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
     { id: 'about-admissions', num: '03', label: t.aboutSectionAdmissions },
     { id: 'about-documents', num: '04', label: t.aboutSectionDocuments },
     { id: 'about-gallery', num: '05', label: t.aboutSectionGallery },
+    { id: 'about-students', num: '06', label: t.aboutSectionStudents },
   ];
 
   return (
@@ -349,7 +396,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         </section>
 
         {/* 05 · Historical Gallery Archive (Reuses Gallery Items Tagged showInAbout) */}
-        <section id="about-gallery" className="scroll-mt-24">
+        <section id="about-gallery" className="scroll-mt-24 pb-14 border-b border-[#E5DDD0]">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <p className="text-xs font-semibold tracking-wider text-[#8B1E24] tabular-nums mb-2">
@@ -428,6 +475,134 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 );
               })}
             </div>
+          )}
+        </section>
+
+        {/* 06 · Our Students Horizontal Scroll Showcase (Photo + Name Only) */}
+        <section id="about-students" className="scroll-mt-24">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold tracking-wider text-[#8B1E24] tabular-nums mb-2">
+                06 · {t.aboutSectionStudents}
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917] mb-2">
+                {t.aboutSectionStudents}
+              </h2>
+              <p className="text-sm text-[#57534E] leading-relaxed">{t.ourStudentsSubtitle}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+              {publicStudents.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setAutoScrollStudents((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-medium text-[#1C1917] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors cursor-pointer"
+                  >
+                    {autoScrollStudents ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5 text-[#8B1E24]" />
+                        <span>{t.ourStudentsPauseLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 text-[#8B1E24]" />
+                        <span>{t.ourStudentsAutoPlayLabel}</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollStudentsRibbon(-1)}
+                    aria-label="წინა მოსწავლე"
+                    className="w-10 h-10 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollStudentsRibbon(1)}
+                    aria-label="შემდეგი მოსწავლე"
+                    className="w-10 h-10 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+
+              <a
+                href={routePaths.students()}
+                onClick={(e) => handleLinkClick(e, onOpenStudentsPage)}
+                className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#8B1E24] bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <span>{t.openStudentsPageBtn}</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          {publicStudents.length === 0 ? (
+            <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-[#F4EFE6] border border-[#E5DDD0] text-[#8B1E24] flex items-center justify-center mx-auto">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <p className="text-sm text-[#57534E]">{t.ourStudentsEmpty}</p>
+            </div>
+          ) : (
+            <>
+              <div
+                ref={studentsScrollRef}
+                onMouseEnter={() => setStudentsScrollPaused(true)}
+                onMouseLeave={() => setStudentsScrollPaused(false)}
+                onTouchStart={() => setStudentsScrollPaused(true)}
+                onTouchEnd={() => setStudentsScrollPaused(false)}
+                className="flex gap-5 overflow-x-auto snap-x snap-mandatory pb-3 scroll-smooth"
+              >
+                {publicStudents.map((student) => {
+                  const hasPhoto = Boolean(student.photoUrl) && !failedStudentPhotos[student.id];
+                  const initials = getStudentInitials(student.displayName);
+
+                  return (
+                    <a
+                      key={student.id}
+                      href={routePaths.students()}
+                      onClick={(e) => handleLinkClick(e, onOpenStudentsPage)}
+                      className="group w-[205px] sm:w-[230px] shrink-0 snap-start bg-white border border-[#E5DDD0] hover:border-[#C58B17] rounded-2xl overflow-hidden transition-colors flex flex-col"
+                    >
+                      <div className="relative aspect-[3/4] w-full bg-gradient-to-b from-[#F4EFE6] to-[#EAE1D2] overflow-hidden">
+                        {hasPhoto ? (
+                          <img
+                            src={student.photoUrl}
+                            alt={student.displayName}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedStudentPhotos((prev) => ({ ...prev, [student.id]: true }))
+                            }
+                            className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center p-4 relative">
+                            <div className="absolute inset-3 border border-[#C58B17]/35 rounded-xl pointer-events-none" />
+                            <div className="w-16 h-16 rounded-full bg-white/90 border border-[#C58B17]/60 flex items-center justify-center shadow-xs">
+                              <span className="font-display text-2xl font-semibold text-[#8B1E24] tracking-wide">
+                                {initials}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div className="px-3.5 py-3 border-t border-[#E5DDD0] bg-white">
+                        <p className="font-display text-base font-semibold text-[#1C1917] group-hover:text-[#8B1E24] transition-colors text-center truncate">
+                          {student.displayName}
+                        </p>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-[#78716C] mt-1">{t.ourStudentsScrollHint}</p>
+            </>
           )}
         </section>
       </div>

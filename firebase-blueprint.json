@@ -356,6 +356,7 @@
         "username": { "type": "string", "minLength": 2, "maxLength": 60 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "groupName": { "type": "string", "maxLength": 60 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
         "passwordSalt": { "type": "string", "minLength": 16, "maxLength": 64 },
         "passwordVerifier": { "type": "string", "minLength": 64, "maxLength": 64 },
         "lastProof": { "type": "string", "maxLength": 64 },
@@ -396,7 +397,7 @@
     },
     "StudentAssignmentConfirmation": {
       "title": "StudentAssignmentConfirmation",
-      "description": "Student receipt and completion confirmation recorded at the bottom of an assignment or document",
+      "description": "Student receipt and completion confirmation recorded at the bottom of an assignment or document, with optional attached file",
       "type": "object",
       "properties": {
         "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -406,10 +407,53 @@
         "groupName": { "type": "string", "maxLength": 60 },
         "status": { "type": "string", "enum": ["acknowledged", "completed"] },
         "studentNote": { "type": "string", "maxLength": 500 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentMimeType": { "type": "string", "maxLength": 160 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentDataUrl": { "type": "string", "maxLength": 720000 },
+        "attachmentSizeBytes": { "type": "integer" },
         "confirmedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["assignmentId", "accountId", "studentUsername", "studentDisplayName", "status", "confirmedAt", "updatedAt"]
+    },
+    "StudentMessage": {
+      "title": "StudentMessage",
+      "description": "Direct message and optional image or document attachment sent by a student to the teacher",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUsername": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "studentDisplayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentMimeType": { "type": "string", "maxLength": 160 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentDataUrl": { "type": "string", "maxLength": 720000 },
+        "attachmentSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["unread", "read"] },
+        "teacherReply": { "type": "string", "maxLength": 2000 },
+        "repliedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "studentUsername", "studentDisplayName", "subject", "status", "createdAt", "updatedAt"]
+    },
+    "StudentMessageBox": {
+      "title": "StudentMessageBox",
+      "description": "Per-student outbox index storing sent studentMessage document IDs",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messageIds": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "messageIds", "updatedAt"]
     },
     "StudentResetRequest": {
       "title": "StudentResetRequest",
@@ -424,6 +468,19 @@
         "resolvedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["accountId", "username", "status", "createdAt"]
+    },
+    "PublicStudent": {
+      "title": "PublicStudent",
+      "description": "Publicly visible confirmed student portrait entry (strictly display name and optional photo URL, zero PII)",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "isPublished", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -499,9 +556,21 @@
       "schema": { "$ref": "#/entities/StudentAssignmentConfirmation" },
       "description": "Per-student receipt and completion confirmations for each assignment"
     },
+    "/studentMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/StudentMessage" },
+      "description": "Messages and attached files sent by students to teachers"
+    },
+    "/studentMessageBoxes/{accountId}": {
+      "schema": { "$ref": "#/entities/StudentMessageBox" },
+      "description": "Per-student outbox index referencing their sent studentMessages"
+    },
     "/studentResetRequests/{requestId}": {
       "schema": { "$ref": "#/entities/StudentResetRequest" },
       "description": "Password reset requests submitted by students for administrator action"
+    },
+    "/publicStudents/{studentId}": {
+      "schema": { "$ref": "#/entities/PublicStudent" },
+      "description": "Published confirmed student photos and full names shown on About and Our Students pages"
     }
   }
 }

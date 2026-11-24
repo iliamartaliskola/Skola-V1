@@ -1,14 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  GraduationCap,
-  Pause,
-  Play,
-  Search,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, GraduationCap, Search, X } from 'lucide-react';
 import { TRANSLATIONS } from '../locales';
 import { Language, PublicStudent } from '../types';
 import { routePaths } from '../utils/routing';
@@ -40,12 +31,6 @@ export const StudentsShowcasePage: React.FC<StudentsShowcasePageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [failedPhotos, setFailedPhotos] = useState<Record<string, boolean>>({});
   const [lightboxStudent, setLightboxStudent] = useState<PublicStudent | null>(null);
-  const [autoPlay, setAutoPlay] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return true;
-    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-  const [isPausedByInteraction, setIsPausedByInteraction] = useState(false);
-  const ribbonRef = useRef<HTMLDivElement>(null);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -67,69 +52,6 @@ export const StudentsShowcasePage: React.FC<StudentsShowcasePageProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxStudent]);
-
-  useEffect(() => {
-    if (!autoPlay || isPausedByInteraction || students.length <= 2) return;
-    const container = ribbonRef.current;
-    if (!container) return;
-
-    const interval = window.setInterval(() => {
-      const el = ribbonRef.current;
-      if (!el) return;
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      if (maxScroll <= 10) return;
-      if (el.scrollLeft + 2 >= maxScroll) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        el.scrollBy({ left: 260, behavior: 'smooth' });
-      }
-    }, 3400);
-
-    return () => window.clearInterval(interval);
-  }, [autoPlay, isPausedByInteraction, students.length]);
-
-  const scrollRibbon = (direction: -1 | 1) => {
-    const el = ribbonRef.current;
-    if (!el) return;
-    el.scrollBy({ left: direction * 290, behavior: 'smooth' });
-  };
-
-  const renderPortrait = (student: PublicStudent, size: 'ribbon' | 'grid') => {
-    const hasPhoto = Boolean(student.photoUrl) && !failedPhotos[student.id];
-    const initials = getStudentInitials(student.displayName);
-
-    return (
-      <div
-        className={`relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-b from-[#F4EFE6] to-[#EAE1D2] ${
-          size === 'ribbon' ? '' : ''
-        }`}
-      >
-        {hasPhoto ? (
-          <img
-            src={student.photoUrl}
-            alt={student.displayName}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setFailedPhotos((prev) => ({ ...prev, [student.id]: true }))}
-            className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 relative">
-            <div className="absolute inset-3 border border-[#C58B17]/35 rounded-xl pointer-events-none" />
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 border border-[#C58B17]/60 flex items-center justify-center shadow-xs">
-              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#8B1E24] tracking-wide">
-                {initials}
-              </span>
-            </div>
-          </div>
-        )}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none"
-        />
-      </div>
-    );
-  };
 
   return (
     <div className="flex-1 bg-[#FBF9F5]">
@@ -180,8 +102,8 @@ export const StudentsShowcasePage: React.FC<StudentsShowcasePageProps> = ({
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-12">
+      {/* Single Unified Portrait Gallery */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-6">
         {students.length === 0 ? (
           <div className="bg-white border border-[#E5DDD0] rounded-2xl p-10 text-center space-y-3">
             <div className="w-12 h-12 rounded-xl bg-[#F4EFE6] border border-[#E5DDD0] text-[#8B1E24] flex items-center justify-center mx-auto">
@@ -193,129 +115,82 @@ export const StudentsShowcasePage: React.FC<StudentsShowcasePageProps> = ({
           </div>
         ) : (
           <>
-            {/* Creative Featured Portrait Scroll Ribbon */}
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs font-medium text-[#57534E]">{t.ourStudentsScrollHint}</p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAutoPlay((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] text-xs font-medium text-[#1C1917] transition-colors cursor-pointer"
-                  >
-                    {autoPlay ? (
-                      <>
-                        <Pause className="w-3.5 h-3.5 text-[#8B1E24]" />
-                        <span>{t.ourStudentsPauseLabel}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 text-[#8B1E24]" />
-                        <span>{t.ourStudentsAutoPlayLabel}</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollRibbon(-1)}
-                    aria-label="წინა"
-                    className="w-9 h-9 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollRibbon(1)}
-                    aria-label="შემდეგი"
-                    className="w-9 h-9 rounded-lg bg-white hover:bg-[#F3EDE2] border border-[#E5DDD0] flex items-center justify-center text-[#1C1917] transition-colors cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-xs sm:text-sm text-[#57534E] tabular-nums">
+                {t.ourStudentsCountLabel}:{' '}
+                <strong className="font-semibold text-[#1C1917]">{filteredStudents.length}</strong>
+              </p>
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-[#57534E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.ourStudentsSearchPlaceholder}
+                  className="w-full min-h-[42px] pl-9 pr-3 py-2 text-sm bg-white border border-[#E5DDD0] focus:border-[#8B1E24] rounded-xl text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
+                />
               </div>
+            </div>
 
-              <div
-                ref={ribbonRef}
-                onMouseEnter={() => setIsPausedByInteraction(true)}
-                onMouseLeave={() => setIsPausedByInteraction(false)}
-                onTouchStart={() => setIsPausedByInteraction(true)}
-                onTouchEnd={() => setIsPausedByInteraction(false)}
-                className="flex gap-5 overflow-x-auto snap-x snap-mandatory pb-3 scroll-smooth"
-              >
-                {students.map((student) => {
-                  const hasClickablePhoto = Boolean(student.photoUrl) && !failedPhotos[student.id];
+            {filteredStudents.length === 0 ? (
+              <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-sm text-[#57534E]">
+                {t.searchNoResults}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                {filteredStudents.map((student) => {
+                  const hasPhoto = Boolean(student.photoUrl) && !failedPhotos[student.id];
+                  const initials = getStudentInitials(student.displayName);
+
                   return (
                     <button
-                      key={`ribbon-${student.id}`}
+                      key={student.id}
                       type="button"
                       onClick={() => {
-                        if (hasClickablePhoto) setLightboxStudent(student);
+                        if (hasPhoto) setLightboxStudent(student);
                       }}
-                      className={`group w-[210px] sm:w-[235px] shrink-0 snap-start bg-white border border-[#E5DDD0] hover:border-[#C58B17] rounded-2xl overflow-hidden text-left transition-colors ${
-                        hasClickablePhoto ? 'cursor-pointer' : 'cursor-default'
+                      className={`group bg-white border border-[#E5DDD0] hover:border-[#C58B17] rounded-2xl overflow-hidden text-left transition-colors flex flex-col ${
+                        hasPhoto ? 'cursor-pointer' : 'cursor-default'
                       }`}
                     >
-                      {renderPortrait(student, 'ribbon')}
-                      <div className="px-4 py-3.5 border-t border-[#E5DDD0] bg-white">
-                        <h3 className="font-display text-base font-semibold text-[#1C1917] group-hover:text-[#8B1E24] transition-colors text-center truncate">
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-b from-[#F4EFE6] to-[#EAE1D2]">
+                        {hasPhoto ? (
+                          <img
+                            src={student.photoUrl}
+                            alt={student.displayName}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedPhotos((prev) => ({ ...prev, [student.id]: true }))
+                            }
+                            className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-4 relative">
+                            <div className="absolute inset-3 border border-[#C58B17]/35 rounded-xl pointer-events-none" />
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 border border-[#C58B17]/60 flex items-center justify-center shadow-xs">
+                              <span className="font-display text-2xl sm:text-3xl font-semibold text-[#8B1E24] tracking-wide">
+                                {initials}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/20 via-transparent to-transparent pointer-events-none"
+                        />
+                      </div>
+
+                      <div className="px-3.5 py-3 border-t border-[#E5DDD0] bg-white flex-1 flex items-center justify-center">
+                        <h2 className="font-display text-sm sm:text-base font-semibold text-[#1C1917] group-hover:text-[#8B1E24] transition-colors text-center line-clamp-2">
                           {student.displayName}
-                        </h3>
+                        </h2>
                       </div>
                     </button>
                   );
                 })}
               </div>
-            </section>
-
-            {/* Full Portrait Gallery + Search */}
-            <section className="space-y-6 pt-8 border-t border-[#E5DDD0]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917]">
-                  {t.ourStudentsTitle}
-                </h2>
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-4 h-4 text-[#57534E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.ourStudentsSearchPlaceholder}
-                    className="w-full min-h-[42px] pl-9 pr-3 py-2 text-sm bg-white border border-[#E5DDD0] focus:border-[#8B1E24] rounded-xl text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {filteredStudents.length === 0 ? (
-                <div className="bg-white border border-[#E5DDD0] rounded-xl p-8 text-center text-sm text-[#57534E]">
-                  {t.searchNoResults}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-                  {filteredStudents.map((student) => {
-                    const hasClickablePhoto = Boolean(student.photoUrl) && !failedPhotos[student.id];
-                    return (
-                      <button
-                        key={student.id}
-                        type="button"
-                        onClick={() => {
-                          if (hasClickablePhoto) setLightboxStudent(student);
-                        }}
-                        className={`group bg-white border border-[#E5DDD0] hover:border-[#C58B17] rounded-2xl overflow-hidden text-left transition-colors flex flex-col ${
-                          hasClickablePhoto ? 'cursor-pointer' : 'cursor-default'
-                        }`}
-                      >
-                        {renderPortrait(student, 'grid')}
-                        <div className="px-3.5 py-3 border-t border-[#E5DDD0] bg-white flex-1 flex items-center justify-center">
-                          <h3 className="font-display text-sm sm:text-base font-semibold text-[#1C1917] group-hover:text-[#8B1E24] transition-colors text-center line-clamp-2">
-                            {student.displayName}
-                          </h3>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            )}
           </>
         )}
       </div>

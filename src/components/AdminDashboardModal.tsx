@@ -398,6 +398,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [preserveStarterPolls, setPreserveStarterPolls] = useState(true);
   const [togglingPollsSection, setTogglingPollsSection] = useState(false);
   const [togglingAnnouncement, setTogglingAnnouncement] = useState(false);
+  const [togglingRegistration, setTogglingRegistration] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !isAuthorizedAdmin) return;
@@ -4609,13 +4610,34 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer bg-[#F3EDE2] px-4 py-2 rounded-lg border border-[#E5DDD0]">
                         <input
                           type="checkbox"
+                          disabled={togglingRegistration}
                           checked={settingsDraft.registrationOpen}
-                          onChange={(e) =>
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              registrationOpen: e.target.checked,
-                            }))
-                          }
+                          onChange={async (e) => {
+                            const nextEnabled = e.target.checked;
+                            const prevSettings = settingsDraft;
+                            const nextSettings: SchoolSettings = {
+                              ...settingsDraft,
+                              registrationOpen: nextEnabled,
+                            };
+                            setSettingsDraft(nextSettings);
+                            setTogglingRegistration(true);
+                            try {
+                              await adminPatchSchoolSettings(
+                                { registrationOpen: nextEnabled },
+                                nextSettings,
+                              );
+                              onSuccess(
+                                nextEnabled
+                                  ? 'მოსწავლეთა რეგისტრაცია ჩაირთო'
+                                  : 'მოსწავლეთა რეგისტრაცია გამოირთო',
+                              );
+                            } catch (err) {
+                              setSettingsDraft(prevSettings);
+                              onError(formatAdminError(err, 'Error updating setting'));
+                            } finally {
+                              setTogglingRegistration(false);
+                            }
+                          }}
                           className="w-4 h-4 accent-[#8B1E24]"
                         />
                         <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">

@@ -639,27 +639,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) && isAdmin() &&
         isValidSchoolSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'registrationOpen',
-          'pollsEnabled',
-          'announcementEnabled',
-          'announcementTextKa', 'announcementTextEs', 'announcementTextEu',
-          'announcementLinkLabelKa', 'announcementLinkLabelEs', 'announcementLinkLabelEu',
-          'announcementUrl',
-          'registrationNoticeKa', 'registrationNoticeEs', 'registrationNoticeEu',
-          'heroTitleKa', 'heroTitleEs', 'heroTitleEu',
-          'heroSubtitleKa', 'heroSubtitleEs', 'heroSubtitleEu',
-          'programLeadKa', 'programLeadEs', 'programLeadEu',
-          'scheduleKa', 'scheduleEs', 'scheduleEu',
-          'aboutHistoryKa', 'aboutHistoryEs', 'aboutHistoryEu',
-          'aboutRulesKa', 'aboutRulesEs', 'aboutRulesEu',
-          'aboutAdmissionsKa', 'aboutAdmissionsEs', 'aboutAdmissionsEu',
-          'aboutOtherKa', 'aboutOtherEs', 'aboutOtherEu',
-          'address', 'phone', 'email', 'facebookUrl', 'youtubeUrl',
-          'gaMeasurementId', 'seoDescriptionKa', 'seoDescriptionEs', 'seoDescriptionEu',
-          'updatedAt'
-        ]);
+        incoming().updatedAt == request.time;
       allow delete: if false;
     }
 

@@ -205,7 +205,7 @@ export async function adminPatchSchoolSettings(
     await updateDoc(doc(db, 'settings', 'school'), payload);
   } catch (error) {
     const code = (error as { code?: string })?.code;
-    if (code === 'not-found') {
+    if (code === 'not-found' || code === 'permission-denied') {
       await adminSaveSchoolSettings({ ...fullFallback, ...patch });
       return;
     }

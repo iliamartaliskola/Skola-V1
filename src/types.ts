@@ -222,14 +222,6 @@ export interface ContactMessage {
   createdAt?: unknown;
 }
 
-export interface AdminUser {
-  id: string;
-  email: string;
-  name: string;
-  role: 'admin' | 'teacher';
-  createdAt?: unknown;
-}
-
 export interface PollOption {
   labelKa: string;
   labelEs?: string;
@@ -243,11 +235,6 @@ export interface PollCounts {
   o3: number;
   o4: number;
   o5: number;
-}
-
-export interface PollVoteRecord {
-  optionIndex: number;
-  createdAt?: unknown;
 }
 
 export interface Poll {

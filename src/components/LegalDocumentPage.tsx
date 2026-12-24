@@ -3,7 +3,7 @@ import { ArrowLeft, FileText, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { Language, SchoolSettings } from '../types';
 import { routePaths } from '../utils/routing';
 
-export type LegalDocMode = 'privacy' | 'terms';
+type LegalDocMode = 'privacy' | 'terms';
 
 interface LegalDocumentPageProps {
   lang: Language;

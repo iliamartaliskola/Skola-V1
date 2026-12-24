@@ -27,7 +27,6 @@ import {
   Send,
   ShieldCheck,
   Trash2,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -61,7 +60,6 @@ import {
   replyOrMarkStudentMessage,
   resolveStudentResetRequest,
   updateStudentAssignment,
-  updateStudentPortalAccountMeta,
   upsertPublicStudentProfile,
 } from '../services/studentPortalService';
 import { ImageUploadField } from './ImageUploadField';

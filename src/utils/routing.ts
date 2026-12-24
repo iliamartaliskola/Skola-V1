@@ -11,7 +11,7 @@ export type PageView =
   | 'privacy'
   | 'terms';
 
-export interface ParsedRoute {
+interface ParsedRoute {
   isAdmin: boolean;
   isKancelaria: boolean;
   isStudentAdmin: boolean;

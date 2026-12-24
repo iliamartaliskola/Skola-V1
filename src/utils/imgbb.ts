@@ -1,3 +1,5 @@
+import { auth } from '../firebase';
+
 const IMGBB_PROXY_ENDPOINT = '/api/upload-image';
 const IMGBB_DIRECT_ENDPOINT = 'https://api.imgbb.com/1/upload';
 
@@ -143,9 +145,13 @@ export async function uploadImageToImgbb(file: File): Promise<string> {
 
   // Primary path: upload safely via server-side proxy (/api/upload-image using private IMGBB_API_KEY)
   try {
+    const idToken = await auth.currentUser?.getIdToken().catch(() => '');
     const proxyRes = await fetch(IMGBB_PROXY_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
       body: JSON.stringify({
         imageBase64,
         fileName: file.name || 'upload.jpg',

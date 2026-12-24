@@ -1,6 +1,6 @@
 import { Language, SchoolEvent } from '../types';
 
-export const MONTH_NAMES: Record<Language, string[]> = {
+const MONTH_NAMES: Record<Language, string[]> = {
   ka: [
     'იანვარი',
     'თებერვალი',
@@ -46,7 +46,7 @@ export const MONTH_NAMES: Record<Language, string[]> = {
 };
 
 // Mon -> Sun (ISO 8601 week order matching react-calendar's default 'iso8601' calendarType)
-export const SHORT_WEEKDAYS: Record<Language, string[]> = {
+const SHORT_WEEKDAYS: Record<Language, string[]> = {
   ka: ['ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ', 'კვი'],
   es: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
   eu: ['Al', 'As', 'Az', 'Og', 'Or', 'Lr', 'Ig'],

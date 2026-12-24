@@ -57,11 +57,35 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          // Precache only the app shell (entry, vendor, CSS, html, icons). Rarely used
+          // lazy chunks and large images are cached at runtime on first use instead.
+          globPatterns: ['index.html', 'assets/*.{js,css}', '*.{ico,png,svg}'],
+          globIgnores: ['**/assets/aistudio/**', 'og-image.jpg', '**/assets/{AdminDashboardModal,KancelariaPage,StudentAdminPage,ChancelleryStudentPortalPanel,ChancelleryWorkspace,RichTextEditor}-*.js'],
+          maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: ({url, sameOrigin}: {url: URL; sameOrigin: boolean}) =>
+                sameOrigin && /\.(?:js|css)$/.test(url.pathname),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'lazy-chunks-cache',
+                expiration: {maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
+              urlPattern: ({url, sameOrigin}: {url: URL; sameOrigin: boolean}) =>
+                sameOrigin && /\.(?:png|jpe?g|webp|avif|gif|svg|woff2?)$/.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'images-cache',
+                expiration: {maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 60},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -132,6 +156,20 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {name: 'vendor-firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/, priority: 30},
+              {name: 'vendor-motion', test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20},
+              {name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 10},
+            ],
+          },
+        },
       },
     },
     server: {

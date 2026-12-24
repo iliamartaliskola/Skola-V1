@@ -84,18 +84,6 @@ export function trackPageView(measurementId: string, pagePath: string, pageTitle
   });
 }
 
-export function trackAnalyticsEvent(
-  measurementId: string,
-  eventName: string,
-  params?: Record<string, string | number | boolean>,
-) {
-  if (!measurementId || typeof window === 'undefined' || !window.gtag) return;
-  window.gtag('event', eventName, {
-    send_to: measurementId,
-    ...params,
-  });
-}
-
 export function trackSiteEvent(
   eventName: string,
   params?: Record<string, string | number | boolean>,

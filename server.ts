@@ -12,7 +12,15 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
   const hmrDisabled = process.env.DISABLE_HMR === 'true';
 
-  app.use(express.json({ limit: '6mb' }));
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Only the upload proxy needs a JSON body; keep the limit scoped to it.
+  app.use('/api/upload-image', express.json({ limit: '6mb' }));
 
   app.all('/api/upload-image', (req, res) => {
     void handleImgbbUploadRequest(req, res);

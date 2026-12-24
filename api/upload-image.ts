@@ -1,6 +1,8 @@
 interface VercelLikeRequest {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
   on?: (event: string, listener: (chunk: Buffer | string) => void) => void;
 }
 
@@ -12,6 +14,111 @@ interface VercelLikeResponse {
 
 function getConfiguredImgbbKey(): string {
   return (process.env.IMGBB_API_KEY || process.env.VITE_IMGBB_API_KEY || '').trim();
+}
+
+
+// Public Firebase web config values (not secrets). Overridable via env.
+const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyAh6LuaL1ku2AUwAXz7GjY01EB5g3zW9xI';
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0788239688';
+const FIRESTORE_DATABASE_ID =
+  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c';
+const BOOTSTRAP_ADMIN_EMAIL = 'ilia.martali.skola@gmail.com';
+
+const MAX_BASE64_CHARS = 6_000_000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 20;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function headerValue(req: VercelLikeRequest, name: string): string {
+  const v = req.headers?.[name];
+  return (Array.isArray(v) ? v[0] : v) || '';
+}
+
+function clientKey(req: VercelLikeRequest): string {
+  const fwd = headerValue(req, 'x-forwarded-for').split(',')[0].trim();
+  return fwd || req.socket?.remoteAddress || 'unknown';
+}
+
+function isRateLimited(key: string): boolean {
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (v.resetAt <= now) rateBuckets.delete(k);
+  }
+  const bucket = rateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > RATE_LIMIT_MAX;
+}
+
+function isSameOrigin(req: VercelLikeRequest): boolean {
+  const origin = headerValue(req, 'origin');
+  if (!origin) return true; // non-browser caller; auth is still required
+  try {
+    const host = headerValue(req, 'x-forwarded-host') || headerValue(req, 'host');
+    return !host || new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** Verifies the Firebase ID token and that the user is an admin/teacher (mirrors firestore.rules). */
+async function isAuthorizedAdmin(req: VercelLikeRequest): Promise<boolean> {
+  if (process.env.UPLOAD_ALLOW_ANONYMOUS === 'true') return true;
+  const auth = headerValue(req, 'authorization');
+  const idToken = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!idToken || idToken.length > 4096) return false;
+
+  try {
+    const lookup = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!lookup.ok) return false;
+    const data = (await lookup.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const user = data.users?.[0];
+    if (!user?.localId || user.emailVerified !== true) return false;
+    if ((user.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) return true;
+
+    const docUrl =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}` +
+      `/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/admins/${encodeURIComponent(user.localId)}`;
+    const adminDoc = await fetch(docUrl, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    return adminDoc.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Checks the decoded file signature so only real images are forwarded upstream. */
+function looksLikeImage(base64: string): boolean {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64.slice(0, 4096))) return false;
+  const head = Buffer.from(base64.slice(0, 64), 'base64');
+  const hex = head.subarray(0, 16).toString('hex');
+  const ascii = head.subarray(0, 16).toString('latin1');
+  return (
+    hex.startsWith('ffd8ff') ||
+    hex.startsWith('89504e47') ||
+    ascii.startsWith('GIF8') ||
+    (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') ||
+    ascii.startsWith('BM') ||
+    ascii.slice(4, 8) === 'ftyp' ||
+    hex.startsWith('49492a00') ||
+    hex.startsWith('4d4d002a') ||
+    hex.startsWith('00000100')
+  );
 }
 
 async function readJsonBody(req: VercelLikeRequest): Promise<Record<string, unknown>> {
@@ -58,6 +165,7 @@ export async function handleImgbbUploadRequest(
   res: VercelLikeResponse,
 ): Promise<void> {
   res.setHeader?.('Cache-Control', 'no-store');
+  res.setHeader?.('X-Content-Type-Options', 'nosniff');
 
   const apiKey = getConfiguredImgbbKey();
 
@@ -71,6 +179,17 @@ export async function handleImgbbUploadRequest(
     return;
   }
 
+  if (!isSameOrigin(req)) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+
+  if (isRateLimited(clientKey(req))) {
+    res.setHeader?.('Retry-After', '60');
+    res.status(429).json({ error: 'Too many uploads. Please try again in a minute.' });
+    return;
+  }
+
   if (!apiKey) {
     res.status(503).json({
       error:
@@ -79,13 +198,22 @@ export async function handleImgbbUploadRequest(
     return;
   }
 
+  if (!(await isAuthorizedAdmin(req))) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
   try {
     const body = await readJsonBody(req);
     const rawBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
     const cleanedBase64 = rawBase64.replace(/^data:image\/[a-z0-9+.-]+;base64,/i, '');
 
-    if (!cleanedBase64 || cleanedBase64.length > 6_000_000) {
+    if (!cleanedBase64 || cleanedBase64.length > MAX_BASE64_CHARS) {
       res.status(400).json({ error: 'Invalid or oversized image payload.' });
+      return;
+    }
+    if (!looksLikeImage(cleanedBase64)) {
+      res.status(415).json({ error: 'Unsupported file type. Only images are allowed.' });
       return;
     }
 
@@ -108,6 +236,7 @@ export async function handleImgbbUploadRequest(
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: formBody.toString(),
+      signal: AbortSignal.timeout(25000),
     });
 
     const json = (await upstream.json().catch(() => null)) as
@@ -133,8 +262,9 @@ export async function handleImgbbUploadRequest(
 
     res.status(200).json({ url: uploadedUrl });
   } catch (err) {
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Unexpected upload proxy error.',
+    const tooLarge = err instanceof Error && err.message === 'Payload too large';
+    res.status(tooLarge ? 413 : 500).json({
+      error: tooLarge ? 'Payload too large.' : 'Unexpected upload proxy error.',
     });
   }
 }

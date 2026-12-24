@@ -24,7 +24,7 @@ const ALLOWED_TAGS = new Set([
 
 const ALLOWED_ALIGN = new Set(['left', 'center', 'right', 'justify']);
 
-export interface ParsedEmbedConfig {
+interface ParsedEmbedConfig {
   src: string;
   width: string;
   height: string;
@@ -50,7 +50,7 @@ export function isSafeHref(rawHref: string): boolean {
   }
 }
 
-export function isSafeImageUrl(rawSrc: string): boolean {
+function isSafeImageUrl(rawSrc: string): boolean {
   const trimmed = rawSrc.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
@@ -79,7 +79,7 @@ function isPublicHttpsHost(host: string): boolean {
   return true;
 }
 
-export function isSafeEmbedUrl(rawSrc: string): boolean {
+function isSafeEmbedUrl(rawSrc: string): boolean {
   const trimmed = rawSrc.trim();
   if (!trimmed) return false;
   try {

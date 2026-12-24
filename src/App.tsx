@@ -1,36 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { AboutPage } from './components/AboutPage';
-import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
-import { BlogReaderModal } from './components/BlogReaderModal';
-import { BookReaderModal } from './components/BookReaderModal';
-import { BookReservationModal } from './components/BookReservationModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { EventsSection } from './components/EventsSection';
 import { Footer } from './components/Footer';
-import { FullBlogPage } from './components/FullBlogPage';
-import { FullGalleryPage } from './components/FullGalleryPage';
-import { FullLibraryPage } from './components/FullLibraryPage';
-import { FullProjectsPage } from './components/FullProjectsPage';
 import { GalleryAndBlogSection } from './components/GalleryAndBlogSection';
-import { GalleryReaderModal } from './components/GalleryReaderModal';
 import { Header } from './components/Header';
 import { HeroAndSearch, SearchHit } from './components/HeroAndSearch';
-import { KancelariaPage } from './components/KancelariaPage';
-import { LegalDocumentPage } from './components/LegalDocumentPage';
 import { LibraryAndMaterialsSection } from './components/LibraryAndMaterialsSection';
-import { MaterialReaderModal } from './components/MaterialReaderModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PartnersAndFormsSection } from './components/PartnersAndFormsSection';
 import { PollsSection } from './components/PollsSection';
 import { ProgramSection } from './components/ProgramSection';
-import { ProjectReaderModal } from './components/ProjectReaderModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
-import { StudentAdminPage } from './components/StudentAdminPage';
-import { StudentPortalPage } from './components/StudentPortalPage';
-import { StudentsShowcasePage } from './components/StudentsShowcasePage';
 import {
   INITIAL_BLOG_POSTS,
   INITIAL_BOOKS,
@@ -84,6 +67,32 @@ import {
   routePaths,
 } from './utils/routing';
 import { syncDocumentSeo } from './utils/seo';
+
+// Code-split, rarely used parts of the app.
+const AboutPage = lazy(() => import('./components/AboutPage').then((m) => ({ default: m.AboutPage })));
+const AdminDashboardModal = lazy(() => import('./components/AdminDashboardModal').then((m) => ({ default: m.AdminDashboardModal })));
+const BlogReaderModal = lazy(() => import('./components/BlogReaderModal').then((m) => ({ default: m.BlogReaderModal })));
+const BookReaderModal = lazy(() => import('./components/BookReaderModal').then((m) => ({ default: m.BookReaderModal })));
+const BookReservationModal = lazy(() => import('./components/BookReservationModal').then((m) => ({ default: m.BookReservationModal })));
+const FullBlogPage = lazy(() => import('./components/FullBlogPage').then((m) => ({ default: m.FullBlogPage })));
+const FullGalleryPage = lazy(() => import('./components/FullGalleryPage').then((m) => ({ default: m.FullGalleryPage })));
+const FullLibraryPage = lazy(() => import('./components/FullLibraryPage').then((m) => ({ default: m.FullLibraryPage })));
+const FullProjectsPage = lazy(() => import('./components/FullProjectsPage').then((m) => ({ default: m.FullProjectsPage })));
+const GalleryReaderModal = lazy(() => import('./components/GalleryReaderModal').then((m) => ({ default: m.GalleryReaderModal })));
+const KancelariaPage = lazy(() => import('./components/KancelariaPage').then((m) => ({ default: m.KancelariaPage })));
+const LegalDocumentPage = lazy(() => import('./components/LegalDocumentPage').then((m) => ({ default: m.LegalDocumentPage })));
+const MaterialReaderModal = lazy(() => import('./components/MaterialReaderModal').then((m) => ({ default: m.MaterialReaderModal })));
+const ProjectReaderModal = lazy(() => import('./components/ProjectReaderModal').then((m) => ({ default: m.ProjectReaderModal })));
+const StudentAdminPage = lazy(() => import('./components/StudentAdminPage').then((m) => ({ default: m.StudentAdminPage })));
+const StudentPortalPage = lazy(() => import('./components/StudentPortalPage').then((m) => ({ default: m.StudentPortalPage })));
+const StudentsShowcasePage = lazy(() => import('./components/StudentsShowcasePage').then((m) => ({ default: m.StudentsShowcasePage })));
+
+/** Keep a lazy overlay unmounted until first needed, then keep it mounted (preserves exit animations). */
+function LazyOnce({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
+  return seen ? <Suspense fallback={null}>{children}</Suspense> : null;
+}
 
 function SchoolPlatform() {
   const initialRoute = parseCurrentRoute();
@@ -858,6 +867,7 @@ function SchoolPlatform() {
 
       {isLibraryOrMaterialsView ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <FullLibraryPage
             lang={lang}
             books={books}
@@ -871,9 +881,11 @@ function SchoolPlatform() {
             onShareMaterial={handleShareMaterial}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'blog' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <FullBlogPage
             lang={lang}
             blogPosts={blogPosts}
@@ -881,9 +893,11 @@ function SchoolPlatform() {
             onSharePost={handleSharePost}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'projects' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <FullProjectsPage
             lang={lang}
             events={events}
@@ -897,18 +911,22 @@ function SchoolPlatform() {
             onShareEvent={handleShareEvent}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'gallery' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <FullGalleryPage
             lang={lang}
             galleryItems={galleryItems}
             onSelectGallery={handleSelectGallery}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'about' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <AboutPage
             lang={lang}
             settings={settings}
@@ -921,25 +939,31 @@ function SchoolPlatform() {
             onNavigateToSection={scrollToSection}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'students' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <StudentsShowcasePage
             lang={lang}
             students={publicStudents}
             onBackAbout={() => openPageView('about')}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : pageView === 'student' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <StudentPortalPage
             onBackHome={() => openPageView('home')}
             onShowToast={pushToast}
           />
+        </Suspense>
         </main>
       ) : pageView === 'privacy' || pageView === 'terms' ? (
         <main className="flex-1 flex flex-col">
+          <Suspense fallback={null}>
           <LegalDocumentPage
             lang={lang}
             mode={pageView}
@@ -947,6 +971,7 @@ function SchoolPlatform() {
             onSwitchMode={(nextMode) => openPageView(nextMode)}
             onBackHome={() => openPageView('home')}
           />
+        </Suspense>
         </main>
       ) : (
         <main className="flex-1">
@@ -1040,34 +1065,43 @@ function SchoolPlatform() {
         />
       )}
 
+      <LazyOnce active={!!selectedPost}>
       <BlogReaderModal
         lang={lang}
         post={selectedPost}
         onClose={() => handleSelectPost(null)}
         onShare={handleSharePost}
       />
+      </LazyOnce>
 
+      <LazyOnce active={!!selectedProject}>
       <ProjectReaderModal
         lang={lang}
         project={selectedProject}
         onClose={() => handleSelectProject(null)}
         onShare={handleShareEvent}
       />
+      </LazyOnce>
 
+      <LazyOnce active={!!selectedGallery}>
       <GalleryReaderModal
         lang={lang}
         item={selectedGallery}
         onClose={() => handleSelectGallery(null)}
         onShare={handleShareGallery}
       />
+      </LazyOnce>
 
+      <LazyOnce active={!!selectedMaterial}>
       <MaterialReaderModal
         lang={lang}
         material={selectedMaterial}
         onClose={() => handleSelectMaterial(null)}
         onShare={handleShareMaterial}
       />
+      </LazyOnce>
 
+      <LazyOnce active={!!selectedBook}>
       <BookReaderModal
         lang={lang}
         book={selectedBook}
@@ -1075,7 +1109,9 @@ function SchoolPlatform() {
         onReserve={(b) => setBookToReserve(b)}
         onShare={handleShareBook}
       />
+      </LazyOnce>
 
+      <LazyOnce active={!!bookToReserve}>
       <BookReservationModal
         lang={lang}
         book={bookToReserve}
@@ -1083,7 +1119,9 @@ function SchoolPlatform() {
         onSuccess={(msg) => pushToast('success', msg)}
         onError={(msg) => pushToast('error', msg)}
       />
+      </LazyOnce>
 
+      <LazyOnce active={adminOpen}>
       <AdminDashboardModal
         isOpen={adminOpen}
         onClose={handleCloseAdmin}
@@ -1105,7 +1143,9 @@ function SchoolPlatform() {
         onSuccess={handleToastSuccess}
         onError={handleToastError}
       />
+      </LazyOnce>
 
+      <LazyOnce active={kancelariaOpen}>
       <KancelariaPage
         isOpen={kancelariaOpen}
         lang={lang}
@@ -1117,7 +1157,9 @@ function SchoolPlatform() {
         onSuccess={handleToastSuccess}
         onError={handleToastError}
       />
+      </LazyOnce>
 
+      <LazyOnce active={studentAdminOpen}>
       <StudentAdminPage
         isOpen={studentAdminOpen}
         lang={lang}
@@ -1133,6 +1175,7 @@ function SchoolPlatform() {
         onSuccess={handleToastSuccess}
         onError={handleToastError}
       />
+      </LazyOnce>
 
       <OfflineIndicator lang={lang} />
 

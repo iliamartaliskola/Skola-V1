@@ -50,6 +50,7 @@ import {
   StudentResetRequest,
 } from '../types';
 import { formatFirestoreUiError, isFirestorePermissionError } from '../utils/firestoreErrors';
+import { AdminGate } from './AdminGate';
 import {
   ChancelleryStudentPortalPanel,
   ConfirmRequestPayload,
@@ -489,6 +490,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
           </div>
         </div>
       ) : (
+        <AdminGate user={user}>
         <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
           {/* Desktop Sidebar */}
           <aside
@@ -666,6 +668,7 @@ export const StudentAdminPage: React.FC<StudentAdminPageProps> = ({
             </div>
           </div>
         </div>
+        </AdminGate>
       )}
 
       {/* Confirmation Dialog */}

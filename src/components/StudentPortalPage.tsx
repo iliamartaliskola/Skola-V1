@@ -41,6 +41,8 @@ import {
   authenticateStudentPortal,
   changeStudentPortalPassword,
   clearStudentPortalSession,
+  dropOrphanStudentFirebaseSession,
+  forgetStudentPortalSessionMarker,
   confirmStudentAssignment,
   fetchStudentPortalAssignments,
   fetchStudentSentMessages,
@@ -209,6 +211,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
   useEffect(() => {
     let active = true;
     if (!hasSavedStudentPortalSession()) {
+      void dropOrphanStudentFirebaseSession();
       setRestoringSession(false);
       return;
     }
@@ -387,7 +390,7 @@ export const StudentPortalPage: React.FC<StudentPortalPageProps> = ({
       if (rememberMe) {
         await saveStudentPortalSession(session.account);
       } else {
-        clearStudentPortalSession();
+        forgetStudentPortalSessionMarker();
       }
       setAccount(session.account);
       setLoginPassword('');

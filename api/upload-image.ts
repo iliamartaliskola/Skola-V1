@@ -1,3 +1,6 @@
+import { isAdminConfigured } from './_lib/firebaseAdmin.js';
+import { bearerToken, stepUpRequired, verifyAdminToken } from './_lib/adminGuard.js';
+
 interface VercelLikeRequest {
   method?: string;
   body?: unknown;
@@ -16,13 +19,6 @@ function getConfiguredImgbbKey(): string {
   return (process.env.IMGBB_API_KEY || process.env.VITE_IMGBB_API_KEY || '').trim();
 }
 
-
-// Public Firebase web config values (not secrets). Overridable via env.
-const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyAh6LuaL1ku2AUwAXz7GjY01EB5g3zW9xI';
-const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0788239688';
-const FIRESTORE_DATABASE_ID =
-  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c';
-const BOOTSTRAP_ADMIN_EMAIL = 'ilia.martali.skola@gmail.com';
 
 const MAX_BASE64_CHARS = 6_000_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -64,39 +60,48 @@ function isSameOrigin(req: VercelLikeRequest): boolean {
   }
 }
 
-/** Verifies the Firebase ID token and that the user is an admin/teacher (mirrors firestore.rules). */
-async function isAuthorizedAdmin(req: VercelLikeRequest): Promise<boolean> {
-  if (process.env.UPLOAD_ALLOW_ANONYMOUS === 'true') return true;
-  const auth = headerValue(req, 'authorization');
-  const idToken = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!idToken || idToken.length > 4096) return false;
+const LEGACY_FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyAh6LuaL1ku2AUwAXz7GjY01EB5g3zW9xI';
+const LEGACY_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0788239688';
+const LEGACY_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-edca675f-e848-4f60-b8c8-0793ff41ec9c';
+const LEGACY_BOOTSTRAP_EMAIL = 'ilia.martali.skola@gmail.com';
 
+/** Rollout fallback: used only until FIREBASE_SERVICE_ACCOUNT is configured (no step-up check possible). */
+async function legacyIsAuthorizedAdmin(req: VercelLikeRequest): Promise<boolean> {
+  const idToken = bearerToken(req.headers);
+  if (!idToken) return false;
   try {
     const lookup = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-        signal: AbortSignal.timeout(8000),
-      },
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(LEGACY_FIREBASE_API_KEY)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }), signal: AbortSignal.timeout(8000) },
     );
     if (!lookup.ok) return false;
-    const data = (await lookup.json()) as {
-      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
-    };
+    const data = (await lookup.json()) as { users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }> };
     const user = data.users?.[0];
     if (!user?.localId || user.emailVerified !== true) return false;
-    if ((user.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) return true;
-
+    if ((user.email || '').toLowerCase() === LEGACY_BOOTSTRAP_EMAIL) return true;
     const docUrl =
-      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}` +
-      `/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/admins/${encodeURIComponent(user.localId)}`;
-    const adminDoc = await fetch(docUrl, {
-      headers: { Authorization: `Bearer ${idToken}` },
-      signal: AbortSignal.timeout(8000),
-    });
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(LEGACY_PROJECT_ID)}` +
+      `/databases/${encodeURIComponent(LEGACY_DATABASE_ID)}/documents/admins/${encodeURIComponent(user.localId)}`;
+    const adminDoc = await fetch(docUrl, { headers: { Authorization: `Bearer ${idToken}` }, signal: AbortSignal.timeout(8000) });
     return adminDoc.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies the Firebase ID token with the Admin SDK (revocation checked), that the user is an
+ * admin/teacher (mirrors firestore.rules) and, when a second step is enrolled or enforced, that
+ * a valid step-up claim is present.
+ */
+async function isAuthorizedAdmin(req: VercelLikeRequest): Promise<boolean> {
+  if (process.env.UPLOAD_ALLOW_ANONYMOUS === 'true') return true;
+  if (!isAdminConfigured()) return legacyIsAuthorizedAdmin(req);
+  try {
+    const ctx = await verifyAdminToken(bearerToken(req.headers));
+    if (!ctx) return false;
+    if (ctx.stepUpValid) return true;
+    return !(await stepUpRequired(ctx.uid));
   } catch {
     return false;
   }

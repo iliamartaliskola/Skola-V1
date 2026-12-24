@@ -28,21 +28,47 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // --- Admin second step (passkey / TOTP) ---
+    // Flip enforceStepUp() to true ONLY after the owner enrolled a passkey or authenticator.
+    // The api/admin-auth function sets custom claims pk=true and pkExp (unix seconds) after
+    // a successful second step. While the flag is false behaviour is unchanged.
+    function enforceStepUp() {
+      return false;
+    }
+
+    function hasStepUp() {
+      return !enforceStepUp() || (
+        request.auth.token.get('pk', false) == true &&
+        request.auth.token.get('pkExp', 0) > request.time.toMillis() / 1000
+      );
+    }
+
+    // Bootstrap admin email check. Includes hasStepUp() so EVERY rule using it
+    // (admins list/create/update/delete, all list rules) is covered when enforced.
     function isBootstrapAdmin() {
       return isVerifiedUser() &&
         ('email' in request.auth.token) &&
         request.auth.token.email is string && (
           request.auth.token.email == 'ilia.martali.skola@gmail.com' ||
           request.auth.token.email.lower() == 'ilia.martali.skola@gmail.com'
-        );
+        ) && hasStepUp();
     }
 
     function isAdmin() {
       return isBootstrapAdmin() || (
         isVerifiedUser() &&
+        hasStepUp() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
+
+    // Server-only collections used by api/admin-auth (Admin SDK bypasses rules).
+    match /adminPasskeys/{id} { allow read, write: if false; }
+    match /adminChallenges/{id} { allow read, write: if false; }
+    match /adminTotp/{id} { allow read, write: if false; }
+    match /adminRecovery/{id} { allow read, write: if false; }
+    match /adminRate/{id} { allow read, write: if false; }
+    match /adminAuditLog/{id} { allow read, write: if false; }
 
     function isOptionalString(data, key, maxLen) {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
@@ -471,6 +497,37 @@ service cloud.firestore {
         isOptionalString(data, 'seoDescriptionEs', 320) &&
         isOptionalString(data, 'seoDescriptionEu', 320) &&
         data.updatedAt is timestamp;
+    }
+
+    // ===== STUDENT AUTH ENFORCEMENT SWITCH =====================================
+    // enforceStudentAuth() == false  -> legacy behaviour, EXACTLY as before: anyone who knows
+    //                                   a username-derived doc ID can read/write student docs.
+    // enforceStudentAuth() == true   -> students must be signed in with the Firebase custom token
+    //                                   issued by api/student-auth.ts (claims role='student',
+    //                                   accountId) and can only touch their OWN documents;
+    //                                   studentPortalAccounts (holds passwordSalt/passwordVerifier)
+    //                                   is readable by admins only.
+    // ROLLOUT: (1) deploy the code, (2) set FIREBASE_SERVICE_ACCOUNT on Vercel and confirm
+    // student login works through /api/student-auth, (3) ONLY THEN change `false` to `true`
+    // below and deploy the rules (firebase deploy --only firestore:rules).
+    // Flipping early locks students out (legacy direct login stops working).
+    function enforceStudentAuth() { return false; }
+
+    function isStudentSelf(accountId) {
+      return request.auth != null &&
+        request.auth.token.role == 'student' &&
+        request.auth.token.accountId == accountId;
+    }
+
+    // Own account AND still active (admin deactivation takes effect even for live sessions).
+    function isActiveStudentSelf(accountId) {
+      return isStudentSelf(accountId) &&
+        exists(/databases/$(database)/documents/studentPortalAccounts/$(accountId)) &&
+        get(/databases/$(database)/documents/studentPortalAccounts/$(accountId)).data.isActive == true;
+    }
+
+    function isStudentSession() {
+      return request.auth != null && request.auth.token.role == 'student';
     }
 
     function isValidStudentPortalAccount(data) {
@@ -938,7 +995,9 @@ service cloud.firestore {
 
     // 13. Student Portal Accounts (Deterministic Get by hashed username, Self-service Proof Password Change, Admin Manage)
     match /studentPortalAccounts/{accountId} {
-      allow get: if isValidId(accountId);
+      // Strict mode: the doc holds passwordSalt/passwordVerifier -> admins only; students get
+      // their sanitized profile from api/student-auth.ts and change passwords through it.
+      allow get: if isValidId(accountId) && (!enforceStudentAuth() || isAdmin());
       allow list: if isBootstrapAdmin();
       allow create: if isValidId(accountId) && isAdmin() &&
         isValidStudentPortalAccount(incoming()) &&
@@ -957,6 +1016,7 @@ service cloud.firestore {
             ])
           ) ||
           (
+            !enforceStudentAuth() &&
             existing().isActive == true &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'passwordSalt', 'passwordVerifier', 'lastProof', 'mustChangePassword', 'updatedAt'
@@ -973,8 +1033,10 @@ service cloud.firestore {
 
     // 14. Student Assignments & Group Materials (Published Read, Admin Write)
     match /studentAssignments/{assignmentId} {
-      allow get: if isValidId(assignmentId) && (existing().isPublished == true || isAdmin());
-      allow list: if existing().isPublished == true || isBootstrapAdmin();
+      allow get: if isValidId(assignmentId) && (
+        (existing().isPublished == true && (!enforceStudentAuth() || isStudentSession())) || isAdmin());
+      allow list: if (existing().isPublished == true && (!enforceStudentAuth() || isStudentSession())) ||
+        isBootstrapAdmin();
       allow create: if isValidId(assignmentId) && isAdmin() &&
         isValidStudentAssignment(incoming()) &&
         incoming().createdAt == request.time &&
@@ -994,9 +1056,16 @@ service cloud.firestore {
 
     // 15. Student Assignment Confirmations (Deterministic ID Get, Student Receipt Create/Update with Relational Check, Admin List)
     match /studentAssignmentConfirmations/{confirmationId} {
-      allow get: if isValidId(confirmationId);
+      // Strict mode: doc id is `<assignmentId>__<accountId>`, so ownership is checked from the id
+      // (works for not-yet-existing docs too).
+      allow get: if isValidId(confirmationId) && (
+        !enforceStudentAuth() || isAdmin() || (
+          isActiveStudentSelf(request.auth.token.accountId) &&
+          confirmationId.matches('.*__' + request.auth.token.accountId)
+        ));
       allow list: if isBootstrapAdmin();
       allow create: if isValidId(confirmationId) &&
+        (!enforceStudentAuth() || isAdmin() || isActiveStudentSelf(incoming().accountId)) &&
         isValidStudentAssignmentConfirmation(incoming()) &&
         confirmationId == (incoming().assignmentId + '__' + incoming().accountId) &&
         incoming().confirmedAt == request.time &&
@@ -1005,6 +1074,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)) &&
         get(/databases/$(database)/documents/studentPortalAccounts/$(incoming().accountId)).data.isActive == true;
       allow update: if isValidId(confirmationId) &&
+        (!enforceStudentAuth() || isAdmin() || isActiveStudentSelf(existing().accountId)) &&
         isValidStudentAssignmentConfirmation(incoming()) &&
         incoming().assignmentId == existing().assignmentId &&
         incoming().accountId == existing().accountId &&
@@ -1021,9 +1091,12 @@ service cloud.firestore {
 
     // 15b. Student Direct Messages & File Attachments (Student Create, Admin Read/Reply/Delete)
     match /studentMessages/{messageId} {
-      allow get: if isValidId(messageId);
+      allow get: if isValidId(messageId) && (
+        !enforceStudentAuth() || isAdmin() ||
+        (resource != null && isActiveStudentSelf(resource.data.accountId)));
       allow list: if isBootstrapAdmin();
       allow create: if isValidId(messageId) &&
+        (!enforceStudentAuth() || isActiveStudentSelf(incoming().accountId)) &&
         isValidStudentMessage(incoming()) &&
         incoming().status == 'unread' &&
         !('teacherReply' in incoming()) &&
@@ -1048,9 +1121,11 @@ service cloud.firestore {
 
     // 15c. Student Outbox Index (Per-Student Get by Account ID, Atomic Batch Update)
     match /studentMessageBoxes/{accountId} {
-      allow get: if isValidId(accountId);
+      allow get: if isValidId(accountId) &&
+        (!enforceStudentAuth() || isAdmin() || isActiveStudentSelf(accountId));
       allow list: if isBootstrapAdmin();
       allow create: if isValidId(accountId) &&
+        (!enforceStudentAuth() || isActiveStudentSelf(accountId)) &&
         isValidStudentMessageBox(incoming()) &&
         incoming().accountId == accountId &&
         incoming().updatedAt == request.time &&
@@ -1065,6 +1140,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['messageIds', 'updatedAt']) && (
           isAdmin() || (
+            (!enforceStudentAuth() || isActiveStudentSelf(accountId)) &&
             exists(/databases/$(database)/documents/studentPortalAccounts/$(accountId)) &&
             get(/databases/$(database)/documents/studentPortalAccounts/$(accountId)).data.isActive == true &&
             incoming().messageIds.size() >= 1 &&
@@ -1078,7 +1154,10 @@ service cloud.firestore {
     match /studentResetRequests/{requestId} {
       allow get: if isValidId(requestId) && isAdmin();
       allow list: if isBootstrapAdmin();
+      // Strict mode: only the server (admin SDK, bypasses rules) or admins create reset requests,
+      // so the exists() check below cannot be used to enumerate usernames.
       allow create: if isValidId(requestId) &&
+        (!enforceStudentAuth() || isAdmin()) &&
         isValidStudentResetRequest(incoming()) &&
         incoming().status == 'pending' &&
         !('resolvedAt' in incoming()) &&

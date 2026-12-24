@@ -95,6 +95,7 @@ import { checkImgbbStatus, uploadImageToImgbb } from '../utils/imgbb';
 import { isSafeHref, normalizeLinkUrl, stripHtml } from '../utils/richText';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditor } from './RichTextEditor';
+import { AdminGate } from './AdminGate';
 
 function formatAdminError(err: unknown, fallback: string): string {
   return formatFirestoreUiError(err, fallback);
@@ -758,7 +759,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           </div>
         </div>
       ) : (
-        (() => {
+        <AdminGate user={user}>{(() => {
           const navCopy = ADMIN_NAV_TEXT[lang];
           const navGroups: Array<{
             id: string;
@@ -4943,7 +4944,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               </div>
             </div>
           );
-        })()
+        })()}</AdminGate>
       )}
     </div>
   );

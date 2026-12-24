@@ -13,7 +13,8 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { signInWithCustomToken, signOut } from 'firebase/auth';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   MAX_LENGTHS,
   StudentAssignment,
@@ -607,49 +608,148 @@ export async function deleteStudentMessage(messageId: string): Promise<void> {
 // ============================================================================
 // Student Operations (Public /moswavle Portal)
 // ============================================================================
+//
+// Login now happens on the server (api/student-auth.ts). The server verifies the
+// password, returns a Firebase custom token ({role:'student', accountId}) and a
+// sanitized profile. Session validity is the Firebase Auth session. The legacy
+// direct-Firestore login below is used ONLY when the API answers
+// 503 {configured:false} (owner has not yet set FIREBASE_SERVICE_ACCOUNT).
 
 export interface StudentPortalSession {
   account: StudentPortalAccount;
 }
 
 const STUDENT_SESSION_STORAGE_KEY = 'ilia_student_portal_session_v1';
+const STUDENT_UID_PREFIX = 'student_';
+const STUDENT_AUTH_API = '/api/student-auth';
 
 interface StoredStudentSession {
   accountId: string;
   username: string;
-  sessionHash: string;
+  /** 'server' = Firebase-auth-backed session; absent = legacy (fallback-only) session. */
+  mode?: 'server';
+  /** Legacy fallback only. */
+  sessionHash?: string;
   savedAt: number;
+}
+
+interface StudentAuthApiResponse {
+  status: number;
+  data: Record<string, unknown>;
+}
+
+/** Returns null when the API reports it is not configured (or is absent in local dev). */
+async function callStudentAuthApi(
+  payload: Record<string, unknown>,
+  idToken?: string,
+): Promise<StudentAuthApiResponse | null> {
+  let resp: Response;
+  try {
+    resp = await fetch(STUDENT_AUTH_API, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error('კავშირის შეცდომა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.');
+  }
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await resp.json()) as Record<string, unknown>;
+  } catch {
+    data = {};
+  }
+  if (resp.status === 503 && data.configured === false) return null;
+  // `vite dev` has no /api routes: treat that as "not configured" in development only.
+  if (import.meta.env.DEV && (resp.status === 404 || resp.status === 405) && !('ok' in data)) {
+    return null;
+  }
+  return { status: resp.status, data };
+}
+
+function apiErrorMessage(res: StudentAuthApiResponse, fallback: string): string {
+  const msg = res.data.error;
+  return typeof msg === 'string' && msg ? msg : fallback;
+}
+
+function toClientAccount(raw: unknown): StudentPortalAccount {
+  const a = raw as Partial<StudentPortalAccount> & { id: string };
+  return {
+    id: a.id,
+    username: a.username || '',
+    displayName: a.displayName || '',
+    groupName: a.groupName || '',
+    photoUrl: a.photoUrl || '',
+    // Secrets never reach the client in server mode.
+    passwordSalt: '',
+    passwordVerifier: '',
+    mustChangePassword: a.mustChangePassword === true,
+    isActive: a.isActive !== false,
+  };
+}
+
+function isStudentFirebaseUser(): boolean {
+  return !!auth.currentUser && auth.currentUser.uid.startsWith(STUDENT_UID_PREFIX);
 }
 
 async function computeStudentSessionHash(account: {
   passwordVerifier: string;
   passwordSalt: string;
 }): Promise<string> {
+  // LEGACY FALLBACK ONLY (API not configured).
   return sha256Hex(`${account.passwordVerifier}:${account.passwordSalt}`);
 }
 
 export async function saveStudentPortalSession(account: StudentPortalAccount): Promise<void> {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    const sessionHash = await computeStudentSessionHash(account);
     const record: StoredStudentSession = {
       accountId: account.id,
       username: account.username,
-      sessionHash,
       savedAt: Date.now(),
     };
+    if (auth.currentUser?.uid === `${STUDENT_UID_PREFIX}${account.id}`) {
+      record.mode = 'server';
+    } else {
+      record.sessionHash = await computeStudentSessionHash(account);
+    }
     window.localStorage.setItem(STUDENT_SESSION_STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Ignore storage quota or private-mode access errors
   }
 }
 
-export function clearStudentPortalSession(): void {
+/** Removes only the "remember me" marker (keeps the live Firebase session). */
+export function forgetStudentPortalSessionMarker(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     window.localStorage.removeItem(STUDENT_SESSION_STORAGE_KEY);
   } catch {
     // Ignore storage errors
+  }
+}
+
+/** Full logout: removes the marker and signs the student out of Firebase. */
+export function clearStudentPortalSession(): void {
+  forgetStudentPortalSessionMarker();
+  if (isStudentFirebaseUser()) {
+    void signOut(auth).catch(() => undefined);
+  }
+}
+
+/**
+ * Called on load when there is no "remember me" marker: a leftover student Firebase
+ * session (persisted by the SDK) must not silently survive.
+ */
+export async function dropOrphanStudentFirebaseSession(): Promise<void> {
+  try {
+    await auth.authStateReady();
+    if (isStudentFirebaseUser()) await signOut(auth);
+  } catch {
+    // ignore
   }
 }
 
@@ -663,12 +763,19 @@ function readStoredStudentSession(): StoredStudentSession | null {
       !parsed ||
       typeof parsed.accountId !== 'string' ||
       typeof parsed.username !== 'string' ||
-      typeof parsed.sessionHash !== 'string' ||
-      !parsed.accountId ||
-      !parsed.sessionHash
+      !parsed.accountId
     ) {
       return null;
     }
+    if (parsed.mode === 'server') {
+      return {
+        accountId: parsed.accountId,
+        username: parsed.username,
+        mode: 'server',
+        savedAt: Number(parsed.savedAt || 0),
+      };
+    }
+    if (typeof parsed.sessionHash !== 'string' || !parsed.sessionHash) return null;
     return {
       accountId: parsed.accountId,
       username: parsed.username,
@@ -689,6 +796,31 @@ export async function restoreStudentPortalSession(): Promise<StudentPortalAccoun
   if (!saved) return null;
 
   try {
+    if (saved.mode === 'server') {
+      await auth.authStateReady();
+      const user = auth.currentUser;
+      if (!user || user.uid !== `${STUDENT_UID_PREFIX}${saved.accountId}`) {
+        forgetStudentPortalSessionMarker();
+        return null;
+      }
+      const idToken = await user.getIdToken();
+      const res = await callStudentAuthApi({ action: 'refresh-session' }, idToken);
+      if (!res) return null; // API temporarily not configured: keep the session untouched
+      if (res.status === 401) {
+        clearStudentPortalSession();
+        return null;
+      }
+      if (res.status !== 200 || !res.data.account) return null;
+      return toClientAccount(res.data.account);
+    }
+
+    // Legacy marker (created before server login existed).
+    const probe = await callStudentAuthApi({ action: 'refresh-session' });
+    if (probe) {
+      // Server login is live now: the old client-verified session is no longer accepted.
+      clearStudentPortalSession();
+      return null;
+    }
     const snap = await getDoc(doc(db, 'studentPortalAccounts', saved.accountId));
     if (!snap.exists()) {
       clearStudentPortalSession();
@@ -729,6 +861,27 @@ export async function authenticateStudentPortal(
     throw new Error('შეიყვანეთ პაროლი.');
   }
 
+  const res = await callStudentAuthApi({ action: 'login', username: normalizedUsername, password });
+  if (res) {
+    if (res.status !== 200 || typeof res.data.token !== 'string' || !res.data.account) {
+      throw new Error(apiErrorMessage(res, 'მოსწავლის შესაყვანი სახელი ან პაროლი არასწორია.'));
+    }
+    try {
+      await signInWithCustomToken(auth, res.data.token);
+    } catch {
+      throw new Error('შესვლა ვერ მოხერხდა. სცადეთ თავიდან.');
+    }
+    return { account: toClientAccount(res.data.account) };
+  }
+
+  return legacyAuthenticateStudentPortal(normalizedUsername, password);
+}
+
+/** FALLBACK ONLY: used while the server API is not configured (503 {configured:false}). */
+async function legacyAuthenticateStudentPortal(
+  normalizedUsername: string,
+  password: string,
+): Promise<StudentPortalSession> {
   const accountId = await computeStudentAccountId(normalizedUsername);
   const path = `studentPortalAccounts/${accountId}`;
 
@@ -764,6 +917,38 @@ export async function authenticateStudentPortal(
 }
 
 export async function changeStudentPortalPassword(params: {
+  accountId: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<StudentPortalAccount> {
+  if (params.newPassword.length < 6) {
+    throw new Error('ახალი პაროლი უნდა შეიცავდეს მინიმუმ 6 სიმბოლოს.');
+  }
+  if (params.currentPassword === params.newPassword) {
+    throw new Error('ახალი პაროლი უნდა განსხვავდებოდეს ძველი პაროლისგან.');
+  }
+
+  if (auth.currentUser?.uid === `${STUDENT_UID_PREFIX}${params.accountId}`) {
+    const idToken = await auth.currentUser.getIdToken();
+    const res = await callStudentAuthApi(
+      {
+        action: 'change-password',
+        currentPassword: params.currentPassword,
+        newPassword: params.newPassword,
+      },
+      idToken,
+    );
+    if (res) {
+      if (res.status !== 200 || !res.data.account) {
+        throw new Error(apiErrorMessage(res, 'პაროლის შეცვლა ვერ მოხერხდა.'));
+      }
+      return toClientAccount(res.data.account);
+    }
+  }
+  return legacyChangeStudentPortalPassword(params);
+}
+
+async function legacyChangeStudentPortalPassword(params: {
   accountId: string;
   currentPassword: string;
   newPassword: string;
@@ -836,6 +1021,19 @@ export async function submitStudentPasswordResetRequest(params: {
   const normalizedUsername = normalizeStudentUsername(params.username);
   if (normalizedUsername.length < 2) {
     throw new Error('მიუთითეთ თქვენი შესაყვანი სახელი.');
+  }
+
+  // Server path (no account-existence leak). Falls back only if API is not configured.
+  const apiRes = await callStudentAuthApi({
+    action: 'reset-request',
+    username: normalizedUsername,
+    note: params.note || '',
+  });
+  if (apiRes) {
+    if (apiRes.status !== 200) {
+      throw new Error(apiErrorMessage(apiRes, 'მოთხოვნის გაგზავნა ვერ მოხერხდა.'));
+    }
+    return;
   }
 
   const accountId = await computeStudentAccountId(normalizedUsername);

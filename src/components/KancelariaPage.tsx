@@ -23,6 +23,7 @@ import { ADMIN_BOOTSTRAP_EMAIL, auth, db, googleProvider } from '../firebase';
 import { TRANSLATIONS } from '../locales';
 import { Language, StudentRegistration } from '../types';
 import { ChancelleryTab, ChancelleryWorkspace } from './ChancelleryWorkspace';
+import { AdminGate } from './AdminGate';
 
 interface KancelariaPageProps {
   isOpen: boolean;
@@ -402,6 +403,7 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
           </div>
         </div>
       ) : (
+        <AdminGate user={user}>
         <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
           {/* Collapsible Desktop Sidebar */}
           <aside
@@ -592,6 +594,7 @@ export const KancelariaPage: React.FC<KancelariaPageProps> = ({
             </div>
           </div>
         </div>
+        </AdminGate>
       )}
     </div>
   );
